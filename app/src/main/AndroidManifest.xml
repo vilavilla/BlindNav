@@ -40,6 +40,13 @@
     <!-- Mantener pantalla activa durante navegación -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Guía con la pantalla apagada: servicio en primer plano (GPS + cámara del paso de cebra) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Notificación permanente "Detener guía" (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".BlindNavApplication"
         android:allowBackup="false"
@@ -84,21 +91,46 @@
         <activity
             android:name=".ui.navigation.NavigationActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:keepScreenOn="true"
             android:theme="@style/Theme.BlindNav" />
 
         <!-- ============================================ -->
-        <!-- ERROR HANDLER: ErrorActivity (Crash Display) -->
+        <!-- AJUSTES y DEPURACIÓN DEL PASO DE CEBRA (acompañante) -->
         <!-- ============================================ -->
         <activity
-            android:name=".crash.ErrorActivity"
+            android:name=".ui.settings.SettingsActivity"
             android:exported="false"
+            android:label="Ajustes"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.BlindNav"
-            android:launchMode="singleTask" />
+            android:theme="@style/Theme.BlindNav" />
 
+        <activity
+            android:name=".ui.debug.CrosswalkDebugActivity"
+            android:exported="false"
+            android:label="Depuración del paso de cebra"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.BlindNav" />
 
+        <!-- ============================================ -->
+        <!-- SERVICIO EN PRIMER PLANO: guía con la pantalla apagada -->
+        <!-- ============================================ -->
+        <service
+            android:name=".service.GuidanceForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="location|camera" />
+
+        <!-- Compartir sesiones de la caja negra (zip) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

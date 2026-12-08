@@ -26,7 +26,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * 
  * ARQUITECTURA DE PRIORIDADES:
  * ┌─────────────────────────────────────────────────────────┐
- * │  SAFETY (Prioridad 3) - INTERRUMPE TODO                 │
+ * │  SAFETY (Prioridad 4) - INTERRUMPE TODO                 │
+ * │  CROSSING (Prioridad 3) - avisos del paso de cebra:     │
+ * │  interrumpen la navegación, nunca a un obstáculo        │
  * │  • Beeps de obstáculos                                  │
  * │  • Alarmas de peligro crítico                           │
  * │  • Vibración de emergencia                              │
@@ -52,7 +54,7 @@ class PriorityAudioManager(private val context: Context) {
 
     companion object {
         private const val TAG = "PriorityAudioManager"
-        private const val SYSTEM_MESSAGE_TTL_MS = 3000L // Time-to-live para mensajes SYSTEM
+        private const val SYSTEM_MESSAGE_TTL_MS = 10_000L // Time-to-live para mensajes SYSTEM
         private const val SAFETY_COOLDOWN_MS = 300L     // Cooldown entre beeps de safety
     }
 
@@ -87,7 +89,16 @@ class PriorityAudioManager(private val context: Context) {
     
     // Cola para mensajes de cada prioridad
     private val safetyQueue = ConcurrentLinkedQueue<AudioMessage>()
-    private val navigationQueue = ConcurrentLinkedQueue<AudioMessage>()
+    private val crossingQueue = ConcurrentLinkedQueue<AudioMessage>()
+    /** Respuestas a botones: van antes que la navegación y nunca caducan. */
+    private val confirmQueue = java.util.concurrent.ConcurrentLinkedDeque<AudioMessage>()
+    /** Frase que está sonando (para repetirla si la corta un aviso más urgente). */
+    @Volatile private var currentMessage: AudioMessage? = null
+    @Volatile private var currentUtteranceId: String? = null
+    @Volatile private var currentFromConfirm = false
+    /** Mientras se escucha un comando de voz no se empieza a hablar (salvo seguridad). */
+    @Volatile private var speechHeld = false
+    private val navigationQueue = java.util.concurrent.ConcurrentLinkedDeque<AudioMessage>()
     private val systemQueue = ConcurrentLinkedQueue<AudioMessage>()
     
     // Estado actual
@@ -134,6 +145,12 @@ class PriorityAudioManager(private val context: Context) {
                     // Configurar velocidad para claridad
                     engine.setSpeechRate(1.0f)
                     engine.setPitch(1.0f)
+                    // Canal de guía de navegación: Android lo mezcla bien con TalkBack
+                    // (que usa el canal de accesibilidad) y respeta su volumen propio.
+                    engine.setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
                     
                     // Listener para saber cuándo termina de hablar
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -143,15 +160,20 @@ class PriorityAudioManager(private val context: Context) {
                         }
                         
                         override fun onDone(utteranceId: String?) {
+                            // Un aviso cortado termina tarde: no debe dar por acabada la frase nueva.
+                            if (utteranceId != currentUtteranceId) return
                             isSpeaking = false
                             currentPriority = null
+                            currentMessage = null
                             _audioState.value = AudioState.Idle
                         }
                         
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
+                            if (utteranceId != currentUtteranceId) return
                             isSpeaking = false
                             currentPriority = null
+                            currentMessage = null
                             _audioState.value = AudioState.Idle
                         }
                     })
@@ -172,13 +194,52 @@ class PriorityAudioManager(private val context: Context) {
     /**
      * Encola un mensaje con la prioridad especificada.
      */
+    /**
+     * Con TalkBack activo y la pantalla encendida, los avisos de menús y botones (SYSTEM)
+     * los lee el propio TalkBack: así no suenan dos voces a la vez. Las instrucciones de
+     * ruta, el paso de cebra y los obstáculos siempre usan la voz de la app, porque deben
+     * oírse también con la pantalla apagada.
+     */
+    private fun announceThroughTalkBack(text: String): Boolean {
+        if (com.blindnav.app.data.logging.BlackBoxSettings(context).appVoiceInMenus) return false
+        val accessibility = context.getSystemService(Context.ACCESSIBILITY_SERVICE)
+            as? android.view.accessibility.AccessibilityManager ?: return false
+        if (!accessibility.isEnabled || !accessibility.isTouchExplorationEnabled) return false
+        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (power?.isInteractive != true) return false
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try {
+                @Suppress("DEPRECATION")
+                val event = if (Build.VERSION.SDK_INT >= 30)
+                    android.view.accessibility.AccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                else android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                event.packageName = context.packageName
+                event.className = javaClass.name
+                event.text.add(text)
+                accessibility.sendAccessibilityEvent(event)
+            } catch (e: Exception) {
+                Log.w(TAG, "TalkBack no aceptó el aviso; se usa la voz de la app", e)
+                speakInternal(AudioMessage(text, AudioPriority.SYSTEM))
+            }
+        }
+        com.blindnav.app.data.logging.BlackBox.say(text, "TALKBACK")
+        return true
+    }
+
     fun speak(text: String, priority: AudioPriority) {
+        if (priority == AudioPriority.SYSTEM && announceThroughTalkBack(text)) return
         val message = AudioMessage(text, priority)
         
         when (priority) {
             AudioPriority.SAFETY -> {
                 safetyQueue.offer(message)
                 // Safety es urgente - procesar inmediatamente
+                processImmediately()
+            }
+            AudioPriority.CROSSING -> {
+                // Un aviso de alineación solo vale en el momento: el nuevo sustituye al pendiente.
+                crossingQueue.clear()
+                crossingQueue.offer(message)
                 processImmediately()
             }
             AudioPriority.NAVIGATION -> {
@@ -254,9 +315,58 @@ class PriorityAudioManager(private val context: Context) {
         speak(instruction, AudioPriority.NAVIGATION)
     }
 
-    fun isVoiceBusy(): Boolean = isSpeaking || navigationQueue.isNotEmpty() || safetyQueue.isNotEmpty()
+    /**
+     * Aviso corto del paso de cebra: interrumpe la navegación, nunca a un obstáculo.
+     */
+    fun speakCrossing(text: String) {
+        speak(text, AudioPriority.CROSSING)
+    }
+
+    /** True mientras suena o espera una instrucción de ruta (no cuenta los avisos de cruce). */
+    fun isNavigationSpeechPending(): Boolean =
+        navigationQueue.isNotEmpty() || (isSpeaking && currentPriority == AudioPriority.NAVIGATION)
+
+    /**
+     * Respuesta a una pulsación: vibración y pitido corto al instante, y la frase en
+     * cuanto acabe lo que esté sonando (sin perderse aunque haya cola). Con TalkBack y la
+     * pantalla encendida, la frase la dice TalkBack.
+     */
+    fun confirm(text: String) {
+        tick()
+        if (announceThroughTalkBack(text)) return
+        confirmQueue.offer(AudioMessage(text, AudioPriority.NAVIGATION))
+        processImmediately()
+    }
+
+    /** Solo la vibración y el pitido de "pulsado". */
+    fun tick() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            } else {
+                vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+            clickTone?.startTone(ToneGenerator.TONE_PROP_ACK, 70)
+        } catch (e: Exception) {
+            Log.w(TAG, "Sin vibración o pitido de confirmación", e)
+        }
+    }
+
+    private val clickTone: ToneGenerator? by lazy {
+        try { ToneGenerator(AudioManager.STREAM_MUSIC, 60) } catch (e: Exception) { null }
+    }
+
+    /** Detiene la voz mientras el micrófono escucha (si no, la app se oye a sí misma). */
+    fun holdSpeech(hold: Boolean) {
+        speechHeld = hold
+        if (hold && currentPriority != AudioPriority.SAFETY) interruptCurrentAudio()
+    }
+
+    fun isVoiceBusy(): Boolean = isSpeaking || navigationQueue.isNotEmpty() || safetyQueue.isNotEmpty() ||
+        confirmQueue.isNotEmpty() || speechHeld
 
     /** Drop outdated guidance after GPS loss or before opening the microphone. */
+    /** Vacía las instrucciones pendientes; las respuestas a botones se conservan. */
     fun clearGuidance() {
         navigationQueue.clear()
         systemQueue.clear()
@@ -291,7 +401,8 @@ class PriorityAudioManager(private val context: Context) {
         // Keep complete sentences and FIFO order. QUEUE_FLUSH used to cut off every
         // message when another message of the same priority arrived 50 ms later.
         if (!isTtsReady) return
-        val next = safetyQueue.peek() ?: navigationQueue.peek() ?: systemQueue.peek() ?: return
+        if (speechHeld && safetyQueue.isEmpty()) return
+        val next = safetyQueue.peek() ?: crossingQueue.peek() ?: confirmQueue.peek() ?: navigationQueue.peek() ?: systemQueue.peek() ?: return
         if (isSpeaking && next.priority.level <= (currentPriority?.level ?: 0)) return
         // Si ya estamos hablando con prioridad alta, esperar
         if (isSpeaking && currentPriority == AudioPriority.SAFETY) {
@@ -299,7 +410,10 @@ class PriorityAudioManager(private val context: Context) {
         }
         
         // Procesar en orden de prioridad
+        val fromConfirm = safetyQueue.isEmpty() && crossingQueue.isEmpty() && confirmQueue.isNotEmpty()
         val message = safetyQueue.poll()
+            ?: crossingQueue.poll()
+            ?: confirmQueue.poll()
             ?: navigationQueue.poll()
             ?: systemQueue.poll()
         
@@ -307,6 +421,11 @@ class PriorityAudioManager(private val context: Context) {
             // Si hay un mensaje de mayor prioridad, interrumpir
             if (isSpeaking && currentPriority != null) {
                 if (msg.priority.level > currentPriority!!.level) {
+                    // La frase cortada (respuesta a un botón o instrucción de ruta) se repite
+                    // entera después del aviso: antes se perdía.
+                    currentMessage?.takeIf { it.priority == AudioPriority.NAVIGATION }?.let { cut ->
+                        if (currentFromConfirm) confirmQueue.offerFirst(cut) else navigationQueue.offerFirst(cut)
+                    }
                     interruptCurrentAudio()
                 } else if (msg.priority.level < currentPriority!!.level) {
                     // Re-encolar si es de menor prioridad
@@ -315,6 +434,7 @@ class PriorityAudioManager(private val context: Context) {
                 }
             }
             
+            currentFromConfirm = fromConfirm && msg.priority == AudioPriority.NAVIGATION
             speakInternal(msg)
         }
     }
@@ -336,7 +456,9 @@ class PriorityAudioManager(private val context: Context) {
         isSpeaking = true
         _audioState.value = AudioState.Speaking(message.priority)
         
-        val utteranceId = "msg_${System.currentTimeMillis()}"
+        val utteranceId = "msg_${System.nanoTime()}"
+        currentUtteranceId = utteranceId
+        currentMessage = message
         
         tts?.speak(
             message.text,
@@ -345,6 +467,8 @@ class PriorityAudioManager(private val context: Context) {
             utteranceId
         )
         
+        // Caja negra: cada mensaje hablado queda registrado con su hora.
+        com.blindnav.app.data.logging.BlackBox.say(message.text, message.priority.name)
         Log.d(TAG, "Hablando [${message.priority}]: ${message.text}")
     }
     
@@ -357,6 +481,7 @@ class PriorityAudioManager(private val context: Context) {
     private fun requeue(message: AudioMessage) {
         when (message.priority) {
             AudioPriority.SAFETY -> safetyQueue.offer(message)
+            AudioPriority.CROSSING -> crossingQueue.offer(message)
             AudioPriority.NAVIGATION -> navigationQueue.offer(message)
             AudioPriority.SYSTEM -> systemQueue.offer(message)
         }
@@ -400,8 +525,11 @@ class PriorityAudioManager(private val context: Context) {
         }
         
         safetyQueue.clear()
+        crossingQueue.clear()
+        confirmQueue.clear()
         navigationQueue.clear()
         systemQueue.clear()
+        try { clickTone?.release() } catch (e: Exception) { /* ya liberado */ }
         
         Log.d(TAG, "PriorityAudioManager liberado")
     }

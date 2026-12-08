@@ -151,3 +151,87 @@ class RecordedRoutePlayerTest {
         assertEquals("Mi frase completa", fix(player, corner, 5000).message)
     }
 }
+
+class RecordedRoutePlayerCrossingTest {
+    private val start = GeoCoordinate(41.4, 2.17)
+    private val crossingEnd = GeoCoordinate(41.400045, 2.17)
+    private val corner = GeoCoordinate(41.4003, 2.17)
+    private val sentence = "Paso de cebra. Comprueba si es seguro cruzar."
+
+    private fun player() = RecordedRoutePlayer(listOf(start, start, crossingEnd, corner), mapOf(
+        1 to RecordedInstruction(sentence, targetBearing = 0f, isCrossing = true),
+        2 to RecordedInstruction("Fin del paso de cebra grabado.", arrivalRadiusMeters = 1.6f, endsSection = true)))
+
+    private fun enter(player: RecordedRoutePlayer): RecordedPlaybackUpdate {
+        player.update(start, 0f, 5f, 1000, 1000)
+        player.update(start, 0f, 5f, 2000, 2000)
+        player.update(start, 0f, 5f, 3000, 3000)
+        return player.update(start, 0f, 5f, 4000, 4000)
+    }
+
+    @Test fun `crossing section is flagged from its entrance to its marked end`() {
+        val player = player()
+        assertFalse(player().update(start, 0f, 5f, 500, 500).inCrossing)
+        val entered = enter(player)
+        assertEquals(sentence, entered.message) // la frase grabada, tal cual
+        assertTrue(entered.inCrossing)
+        assertEquals(0f, entered.crossingBearing!!, 0f)
+        player.update(crossingEnd, 0f, 5f, 11000, 11000)
+        val finished = player.update(crossingEnd, 0f, 5f, 12000, 12000)
+        assertEquals("Fin del paso de cebra grabado.", finished.message)
+        assertFalse(finished.inCrossing)
+        assertNull(finished.crossingBearing)
+    }
+
+    @Test fun `camera guidance silences compass corrections but keeps the recorded sentences`() {
+        val player = player()
+        enter(player)
+        // Sin cámara, a los 5 s corrige por brújula; con cámara al mando, calla.
+        val silent = player.update(start, 30f, 8f, 10000, 10000, externalCrossingGuidance = true)
+        assertNull(silent.message)
+        assertEquals(-30f, silent.headingError!!, 0.01f)
+        val spoken = player.update(start, 30f, 8f, 11000, 11000, externalCrossingGuidance = false)
+        assertTrue(spoken.message!!.contains("izquierda"))
+        player.update(crossingEnd, 0f, 5f, 12000, 12000, externalCrossingGuidance = true)
+        assertEquals("Fin del paso de cebra grabado.",
+            player.update(crossingEnd, 0f, 5f, 13000, 13000, externalCrossingGuidance = true).message)
+    }
+
+    @Test fun `doubtful compass pauses the crossing unless the camera leads`() {
+        val paused = player().also { enter(it) }
+            .update(start, 0f, 5f, 5000, 5000, headingReliable = false)
+        assertFalse(paused.reliable)
+        val led = player().also { enter(it) }
+            .update(start, 0f, 5f, 5000, 5000, headingReliable = false, externalCrossingGuidance = true)
+        assertTrue(led.reliable)
+        // Fuera del paso, la cámara no exime de una brújula fiable.
+        assertFalse(player().update(start, 0f, 5f, 1000, 1000, headingReliable = false,
+            externalCrossingGuidance = true).reliable)
+        // Con GPS malo la guía se detiene siempre.
+        assertFalse(player().also { enter(it) }
+            .update(start, 0f, 30f, 5000, 5000, externalCrossingGuidance = true).reliable)
+    }
+
+    @Test fun `dictated crossing without a marked end stops being a crossing after leaving it`() {
+        val far = GeoCoordinate(41.4004, 2.17)
+        val player = RecordedRoutePlayer(listOf(start, start, far), mapOf(
+            1 to RecordedInstruction("Ahora paso de cebra", 0f, isCrossing = true)))
+        assertTrue(enter(player).inCrossing)
+        assertTrue(player.update(GeoCoordinate(41.4001, 2.17), 0f, 5f, 5000, 5000).inCrossing)
+        assertFalse(player.update(GeoCoordinate(41.40035, 2.17), 0f, 5f, 6000, 6000).inCrossing)
+    }
+}
+
+class GuidanceVoiceCommandTest {
+    @Test fun `spoken commands are understood with or without accents`() {
+        assertEquals(GuidanceVoiceCommand.MARK_PROBLEM, GuidanceVoiceCommandParser.parse("Marcar problema"))
+        assertEquals(GuidanceVoiceCommand.MARK_PROBLEM, GuidanceVoiceCommandParser.parse("aquí hay un problema"))
+        assertEquals(GuidanceVoiceCommand.SENSOR_STATUS, GuidanceVoiceCommandParser.parse("¿Cómo están los sensores?"))
+        assertEquals(GuidanceVoiceCommand.SENSOR_STATUS, GuidanceVoiceCommandParser.parse("como esta la brújula"))
+        assertEquals(GuidanceVoiceCommand.ALIGN_CROSSING, GuidanceVoiceCommandParser.parse("paso de cebra"))
+        assertEquals(GuidanceVoiceCommand.REPEAT, GuidanceVoiceCommandParser.parse("Repite"))
+        assertEquals(GuidanceVoiceCommand.STOP, GuidanceVoiceCommandParser.parse("detener"))
+        assertEquals(GuidanceVoiceCommand.UNKNOWN, GuidanceVoiceCommandParser.parse("para qué sirve esto es"))
+        assertEquals(GuidanceVoiceCommand.UNKNOWN, GuidanceVoiceCommandParser.parse("hola"))
+    }
+}

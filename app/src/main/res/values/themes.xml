@@ -1,20 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.BlindNav" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Primary brand color -->
-        <item name="colorPrimary">#1565C0</item>
-        <item name="colorPrimaryVariant">#0D47A1</item>
-        <item name="colorOnPrimary">@android:color/white</item>
-        
-        <!-- Secondary brand color -->
-        <item name="colorSecondary">#FF6F00</item>
-        <item name="colorSecondaryVariant">#E65100</item>
-        <item name="colorOnSecondary">@android:color/black</item>
-        
-        <!-- Status bar -->
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-        
-        <!-- High contrast for accessibility -->
-        <item name="android:windowBackground">@android:color/black</item>
+    <!--
+        Tema accesible de BlindNav: siempre oscuro, alto contraste, texto grande y
+        botones de al menos 72dp. Pensado para baja visión y para TalkBack.
+    -->
+    <style name="Theme.BlindNav" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/bn_accent</item>
+        <item name="colorPrimaryVariant">@color/bn_accent</item>
+        <item name="colorOnPrimary">@color/bn_on_accent</item>
+        <item name="colorSecondary">@color/bn_accent</item>
+        <item name="colorSecondaryVariant">@color/bn_accent</item>
+        <item name="colorOnSecondary">@color/bn_on_accent</item>
+        <item name="colorSurface">@color/bn_surface</item>
+        <item name="colorOnSurface">@color/bn_text</item>
+        <item name="android:colorBackground">@color/bn_background</item>
+        <item name="colorOnBackground">@color/bn_text</item>
+        <item name="android:windowBackground">@color/bn_background</item>
+        <item name="android:statusBarColor">@color/bn_background</item>
+        <item name="android:navigationBarColor">@color/bn_background</item>
+        <item name="android:textColorPrimary">@color/bn_text</item>
+        <item name="android:textColorSecondary">@color/bn_text_secondary</item>
+        <!-- Cualquier botón sin estilo propio (también los creados por código) sale accesible -->
+        <item name="materialButtonStyle">@style/Widget.BlindNav.Button.Secondary</item>
+    </style>
+
+    <!-- ===================== BOTONES ===================== -->
+    <style name="Widget.BlindNav.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:minHeight">72dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:insetTop">4dp</item>
+        <item name="android:insetBottom">4dp</item>
+        <item name="cornerRadius">20dp</item>
+        <item name="iconSize">30dp</item>
+        <item name="iconPadding">14dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+
+    <!-- Acción principal de la pantalla: amarillo con texto negro -->
+    <style name="Widget.BlindNav.Button.Primary">
+        <item name="backgroundTint">@color/bn_accent</item>
+        <item name="android:textColor">@color/bn_on_accent</item>
+        <item name="iconTint">@color/bn_on_accent</item>
+        <item name="rippleColor">#55000000</item>
+    </style>
+
+    <!-- Resto de acciones: gris muy oscuro con borde claro y texto blanco -->
+    <style name="Widget.BlindNav.Button.Secondary">
+        <item name="backgroundTint">@color/bn_surface</item>
+        <item name="android:textColor">@color/bn_text</item>
+        <item name="iconTint">@color/bn_accent</item>
+        <item name="strokeColor">@color/bn_outline</item>
+        <item name="strokeWidth">2dp</item>
+        <item name="rippleColor">#55FFFFFF</item>
+    </style>
+
+    <!-- Detener / eliminar -->
+    <style name="Widget.BlindNav.Button.Danger">
+        <item name="backgroundTint">@color/bn_danger</item>
+        <item name="android:textColor">@color/bn_text</item>
+        <item name="iconTint">@color/bn_text</item>
+        <item name="rippleColor">#55FFFFFF</item>
+    </style>
+
+    <!-- Confirmar / acabar un tramo -->
+    <style name="Widget.BlindNav.Button.Success">
+        <item name="backgroundTint">@color/bn_success</item>
+        <item name="android:textColor">@color/bn_text</item>
+        <item name="iconTint">@color/bn_text</item>
+        <item name="rippleColor">#55FFFFFF</item>
+    </style>
+
+    <!-- Botón cuadrado solo con icono (siempre con contentDescription) -->
+    <style name="Widget.BlindNav.Button.Icon" parent="Widget.BlindNav.Button.Secondary">
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+
+    <!-- ===================== TEXTOS ===================== -->
+    <style name="TextAppearance.BlindNav.Title" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textSize">30sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/bn_text</item>
+    </style>
+
+    <style name="TextAppearance.BlindNav.Section" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/bn_accent</item>
+    </style>
+
+    <style name="TextAppearance.BlindNav.Body" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/bn_text_secondary</item>
+    </style>
+
+    <style name="TextAppearance.BlindNav.Value" parent="TextAppearance.MaterialComponents.Headline6">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/bn_text</item>
     </style>
 </resources>

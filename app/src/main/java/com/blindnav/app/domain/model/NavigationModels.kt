@@ -16,7 +16,10 @@ import android.location.Location
  */
 enum class AudioPriority(val level: Int) {
     /** Alertas de obstáculos - máxima prioridad, interrumpe todo */
-    SAFETY(3),
+    SAFETY(4),
+
+    /** Alineación en el paso de cebra - por encima de la navegación, por debajo de un obstáculo */
+    CROSSING(3),
     
     /** Instrucciones de navegación - prioridad media */
     NAVIGATION(2),

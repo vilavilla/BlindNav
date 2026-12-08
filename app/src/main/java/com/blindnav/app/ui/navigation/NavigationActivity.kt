@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.button.MaterialButton
 import com.blindnav.app.domain.navigation.RouteGeometry
+import com.blindnav.app.domain.navigation.PreciseFixPolicy
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.room.withTransaction
@@ -31,9 +32,20 @@ import com.blindnav.app.data.db.BlindNavDatabase
 import com.blindnav.app.data.db.entity.EventType
 import com.blindnav.app.data.db.entity.MapEvent
 import com.blindnav.app.data.db.entity.PathPoint
-import com.blindnav.app.data.CameraSource
+import com.blindnav.app.data.source.SafetyFramePipeline
 import com.blindnav.app.data.osm.OSRMRouteProvider
 import com.blindnav.app.data.repository.RealRouteRepository
+import com.blindnav.app.data.logging.BlackBox
+import com.blindnav.app.data.logging.BlackBoxSettings
+import com.blindnav.app.data.sensors.ImuSensorSource
+import com.blindnav.app.domain.logging.SessionRecords
+import com.blindnav.app.domain.navigation.GuidanceVoiceCommand
+import com.blindnav.app.domain.navigation.GuidanceVoiceCommandParser
+import com.blindnav.app.domain.sensors.SensorReliability
+import com.blindnav.app.domain.sensors.SensorReliabilityEvaluator
+import com.blindnav.app.service.GuidanceForegroundService
+import com.blindnav.app.service.GuidanceSession
+import com.blindnav.app.ui.crossing.CrossingAssistController
 import com.blindnav.app.data.sensors.LocationSensorManager
 import com.blindnav.app.data.sensors.UserOrientation
 import com.blindnav.app.databinding.ActivityNavigationBinding
@@ -103,7 +115,7 @@ class NavigationActivity : AppCompatActivity() {
     
     // Camera
     private lateinit var safetyAnalyzer: SafetyAnalyzer
-    private lateinit var cameraSource: CameraSource
+    private lateinit var cameraSource: SafetyFramePipeline
     private var isCameraEnabled = false
     private var latestSafetyResult: SafetyAnalysisResult? = null
     private var lastCameraAlertMs = 0L
@@ -121,9 +133,11 @@ class NavigationActivity : AppCompatActivity() {
     private var destinationName = ""
     private var destinationLat = 0.0
     private var destinationLon = 0.0
-    private var currentRouteId: Long = -1
+    /** Ruta en grabación: vive en la sesión para sobrevivir a la pantalla. */
+    private var currentRouteId: Long
+        get() = session?.recordingRouteId ?: -1L
+        set(value) { session?.recordingRouteId = value }
     private var navigationJob: Job? = null
-    private var gpsMonitorJob: Job? = null
     
     // 🔄 AUTO-RECÁLCULO: Cooldown para evitar bucles infinitos
     private var lastRerouteTime: Long = 0
@@ -134,31 +148,60 @@ class NavigationActivity : AppCompatActivity() {
     
     // 🔄 Flag para distinguir cálculo inicial vs recálculo
     private var isReroute = false
-    private var lastGpsFixTimestamp = 0L
-    private var gpsSignalWarningSent = false
     private var routeCalculationInProgress = false
     private var savedRouteLoadAttempted = false
     private var isFollowingSavedPath = false
-    private val recordingMutex = Mutex()
+    private var lastPrecisionWarningMs = 0L
+    private val recordingMutex: Mutex get() = session?.recordingMutex ?: detachedMutex
+    private val detachedMutex = Mutex()
     private var pendingManeuver: MapEvent? = null
     private var dictationAnchor: UserOrientation? = null
     private var dictationType: EventType? = null
     private var instructionEditor: AlertDialog? = null
     private var recordingWriteInProgress = false
-    private var stoppingRecording = false
+    private var stoppingRecording: Boolean
+        get() = session?.stoppingRecording ?: false
+        set(value) { session?.stoppingRecording = value }
     private lateinit var finishManeuverButton: MaterialButton
+
+    // Fase 0 y 1: caja negra, IMU y alineación con cámara en el paso de cebra
+    /**
+     * Sesión de guía (GPS, brújula, voz, ruta, cámara del paso de cebra, caja negra).
+     * Pertenece al servicio en primer plano: esta pantalla solo se engancha a ella.
+     * Es null en el modo de protección de obstáculos, que no usa servicio.
+     */
+    private var session: GuidanceSession? = null
+    /** True si al abrir la pantalla ya había una guía en marcha (pantalla recreada). */
+    private var resumedSession = false
+    private var alignButton: MaterialButton? = null
+
+    private val voiceCommandLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        audioManager.holdSpeech(false)
+        val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        BlackBox.event("voice_result", "code=${result.resultCode} heard=$heard")
+        // Se prueba cada alternativa del reconocedor hasta encontrar una orden conocida.
+        val match = heard.firstOrNull { GuidanceVoiceCommandParser.parse(it) != GuidanceVoiceCommand.UNKNOWN }
+        when {
+            match != null -> handleVoiceCommand(match)
+            heard.isNotEmpty() -> audioManager.confirm("He oído: ${heard.first()}. No es una orden. " +
+                "Puedes decir: marcar problema, sensores, repetir, paso de cebra o detener.")
+            result.resultCode == RESULT_CANCELED -> audioManager.confirm("Comando de voz cancelado. No he oído nada.")
+            else -> audioManager.confirm("No he entendido el comando. Vuelve a pulsar y habla después del pitido.")
+        }
+    }
 
     private val dictationLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val anchor = dictationAnchor
         val type = dictationType
         dictationAnchor = null
         dictationType = null
+        audioManager.holdSpeech(false)
         if (anchor != null) {
             val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (result.resultCode == RESULT_OK && !text.isNullOrBlank()) {
                 reviewInstruction(text, anchor, type)
             } else {
-                audioManager.speakSystem("Dictado cancelado. No se ha guardado ninguna instrucción.")
+                audioManager.confirm("Dictado cancelado. No se ha guardado ninguna instrucción.")
             }
         }
     }
@@ -167,11 +210,12 @@ class NavigationActivity : AppCompatActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        if (permissions.all { it.value }) {
+        // La cámara y las notificaciones son opcionales: sin ellas la guía sigue con GPS y brújula.
+        if (requiredPermissions().all { hasPermission(it) }) {
             if (mode != MODE_SAFETY) initializeMap()
             startNavigation()
         } else {
-            audioManager.speakSystem("Se requieren permisos para navegar")
+            audioManager.confirm("Se requieren permisos para navegar")
             finish()
         }
     }
@@ -187,7 +231,7 @@ class NavigationActivity : AppCompatActivity() {
         setContentView(binding.root)
         
         parseIntent()
-        currentRouteId = savedInstanceState?.getLong("recordingRouteId", -1L) ?: -1L
+        val restoredRouteId = savedInstanceState?.getLong("recordingRouteId", -1L) ?: -1L
         if (savedInstanceState?.containsKey("dictationLatitude") == true) {
             dictationAnchor = UserOrientation(savedInstanceState.getDouble("dictationLatitude"),
                 savedInstanceState.getDouble("dictationLongitude"), savedInstanceState.getFloat("dictationBearing"),
@@ -195,6 +239,7 @@ class NavigationActivity : AppCompatActivity() {
             dictationType = savedInstanceState.getString("dictationType")?.let { EventType.valueOf(it) }
         }
         initializeDependencies()
+        if (currentRouteId <= 0 && restoredRouteId > 0) currentRouteId = restoredRouteId
         setupUI()
         if (mode == MODE_RECORDING && currentRouteId > 0) {
             lifecycleScope.launch {
@@ -208,43 +253,71 @@ class NavigationActivity : AppCompatActivity() {
     }
 
     private fun parseIntent() {
-        mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_NAVIGATION
-        routeId = intent.getLongExtra(EXTRA_ROUTE_ID, -1)
-        destinationName = intent.getStringExtra(EXTRA_DESTINATION_NAME) ?: ""
-        destinationLat = intent.getDoubleExtra(EXTRA_DESTINATION_LAT, 0.0)
-        destinationLon = intent.getDoubleExtra(EXTRA_DESTINATION_LON, 0.0)
+        val running = GuidanceSession.current
+        if (!intent.hasExtra(EXTRA_MODE) && running != null) {
+            // Abierta desde la notificación: se recupera lo que sabe la guía en curso.
+            mode = running.mode
+            routeId = running.routeId
+            destinationName = running.destinationName
+            destinationLat = running.destinationLat
+            destinationLon = running.destinationLon
+        } else {
+            mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_NAVIGATION
+            routeId = intent.getLongExtra(EXTRA_ROUTE_ID, -1)
+            destinationName = intent.getStringExtra(EXTRA_DESTINATION_NAME) ?: ""
+            destinationLat = intent.getDoubleExtra(EXTRA_DESTINATION_LAT, 0.0)
+            destinationLon = intent.getDoubleExtra(EXTRA_DESTINATION_LON, 0.0)
+        }
         
         Log.d(TAG, "Mode: $mode, Route: $routeId, Dest: $destinationName")
     }
 
     private fun initializeDependencies() {
         database = BlindNavDatabase.getInstance(this)
-        audioManager = PriorityAudioManager(this)
         feedbackManager = FeedbackManager(this)
-        locationSensorManager = LocationSensorManager(this)
         tacticalEngine = TacticalNavigationEngine()
         sonarFeedback = SonarFeedback()
-        guidedNavigationManager = GuidedNavigationManager(
-            context = this,
-            locationSensorManager = locationSensorManager,
-            audioManager = audioManager
-        )
         routeRepository = RealRouteRepository(com.blindnav.app.data.osm.OSRMRouteProvider(this))
+        if (mode == MODE_SAFETY) {
+            // Protección de obstáculos: solo con la pantalla abierta, sin servicio.
+            audioManager = PriorityAudioManager(this)
+            locationSensorManager = LocationSensorManager(this)
+            guidedNavigationManager = GuidedNavigationManager(
+                context = this,
+                locationSensorManager = locationSensorManager,
+                audioManager = audioManager
+            )
+        } else {
+            // La guía pertenece a la sesión del servicio. Si ya hay una en marcha para
+            // esta misma ruta (Android destruyó la pantalla), se reutiliza sin reiniciarla.
+            val running = GuidanceSession.current
+            resumedSession = running != null && running.started && running.mode == mode && running.routeId == routeId
+            val active = if (resumedSession) running!! else GuidanceSession.begin(this, mode).also {
+                it.routeId = routeId
+                it.destinationName = destinationName
+                it.destinationLat = destinationLat
+                it.destinationLon = destinationLon
+            }
+            session = active
+            audioManager = active.audioManager
+            locationSensorManager = active.locationSensorManager
+            guidedNavigationManager = active.guidedNavigationManager
+        }
         safetyAnalyzer = SafetyAnalyzer()
-        cameraSource = CameraSource(this, safetyAnalyzer)
+        cameraSource = SafetyFramePipeline(this, safetyAnalyzer)
     }
 
     private fun setupUI() {
         // Modo Grabación
         if (mode == MODE_RECORDING) {
-            binding.tvNavigationStatus.text = "🎬 GRABANDO RUTA"
-            binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_light))
+            binding.tvNavigationStatus.text = "Grabando ruta"
+            binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this, com.blindnav.app.R.color.bn_warning))
             binding.recordingPanel.visibility = View.VISIBLE
             binding.directionCard.visibility = View.GONE
             
             setupRecordingButtons()
         } else if (mode == MODE_SAFETY) {
-            binding.tvNavigationStatus.text = "PROTECCIÓN DE OBSTÁCULOS"
+            binding.tvNavigationStatus.text = "Protección de obstáculos"
             binding.tvDestinationName.text = "Cámara y avisos activos"
             binding.tvNextCheckpoint.text = "Apunta el móvil hacia delante"
             binding.directionCard.visibility = View.GONE
@@ -252,13 +325,16 @@ class NavigationActivity : AppCompatActivity() {
             binding.switchCamera.isChecked = true
             binding.switchCamera.isEnabled = false
         } else {
-            binding.tvDestinationName.text = "→ $destinationName"
+            binding.tvDestinationName.text = if (destinationName.isNotBlank())
+                "Hacia ${destinationName.substringBefore(",")}" else "Cargando la ruta…"
         }
         
         // Botón Detener
         binding.btnStop.setOnClickListener {
+            BlackBox.event("button", "detener")
             stopAndExit()
         }
+        if (mode != MODE_SAFETY) setupAssistButtons()
         
         // Switch Sonar
         binding.switchSonar.setOnCheckedChangeListener { _, isChecked ->
@@ -271,19 +347,24 @@ class NavigationActivity : AppCompatActivity() {
 
         binding.switchCamera.isEnabled = false
         binding.switchCamera.isChecked = mode == MODE_SAFETY
-        binding.switchCamera.contentDescription = "Detección disponible solo en exploración"
         if (mode != MODE_SAFETY) {
             (binding.switchCamera.parent.parent as View).visibility = View.GONE
         }
         binding.tvCurrentInstruction.setOnClickListener { guidedNavigationManager.repeatInstruction() }
-        binding.tvCurrentInstruction.contentDescription = "Instrucción actual. Toca para repetir"
+        // Sin contentDescription fijo: TalkBack debe leer la instrucción real, no una etiqueta.
+        androidx.core.view.ViewCompat.replaceAccessibilityAction(binding.tvCurrentInstruction,
+            androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            "repetir la instrucción", null)
 
         binding.btnDescribeObstacle.setOnClickListener { describeObstacle() }
         binding.fabCamera.visibility = View.GONE
     }
 
     private fun setupRecordingButtons() {
-        binding.btnStop.text = "GUARDAR RUTA"
+        binding.btnStop.text = "Guardar ruta"
+        // Guardar no es una acción de peligro: verde y sin el icono de detener.
+        binding.btnStop.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(com.blindnav.app.R.color.bn_success))
+        binding.btnStop.icon = null
         binding.switchSonar.isChecked = false
         binding.tvDestinationName.text = "Grabar con botones"
         binding.tvNextCheckpoint.text = "Apunta el móvil hacia delante y marca el inicio"
@@ -304,12 +385,12 @@ class NavigationActivity : AppCompatActivity() {
         }
         val panel = binding.recordingActions
         panel.addView(MaterialButton(this).apply {
-            text = "DICTAR INSTRUCCIÓN"
+            text = "Dictar instrucción"
             minHeight = (56 * resources.displayMetrics.density).toInt()
             setOnClickListener { beginDictation() }
         })
         panel.addView(MaterialButton(this).apply {
-            text = "ESCRIBIR INSTRUCCIÓN"
+            text = "Escribir instrucción"
             setOnClickListener { captureAnchor()?.let { reviewInstruction("", it, null) } }
         })
         finishManeuverButton = binding.btnFinishManeuver.apply {
@@ -324,11 +405,11 @@ class NavigationActivity : AppCompatActivity() {
         binding.btnCancelManeuver.visibility = finishManeuverButton.visibility
         if (pending != null) {
             val label = when (pending.type) {
-                EventType.CROSSING -> "PASO DE CEBRA"
-                EventType.TURN -> "GIRO"
-                else -> "TRAMO RECTO"
+                EventType.CROSSING -> "Paso de cebra"
+                EventType.TURN -> "Giro"
+                else -> "Tramo recto"
             }
-            finishManeuverButton.text = "$label: ACABA AQUÍ"
+            finishManeuverButton.text = "$label: acaba aquí"
             binding.tvNextCheckpoint.text = "$label iniciado. Pulsa Acaba aquí al llegar al final."
             (binding.recordingActions.parent as android.widget.ScrollView).smoothScrollTo(0, 0)
         }
@@ -341,12 +422,23 @@ class NavigationActivity : AppCompatActivity() {
         }
     }
 
+    private fun hasPermission(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun requiredPermissions(): Array<String> =
+        if (mode == MODE_SAFETY) arrayOf(Manifest.permission.CAMERA) else NAVIGATION_PERMISSIONS
+
+    /** Cámara (paso de cebra o vídeo) y notificación de "Detener guía": útiles, no imprescindibles. */
+    private fun optionalPermissions(): List<String> {
+        if (mode == MODE_SAFETY) return emptyList()
+        val optional = ArrayList<String>()
+        if (mode == MODE_NAVIGATION || BlackBoxSettings(this).videoEnabled) optional += Manifest.permission.CAMERA
+        if (android.os.Build.VERSION.SDK_INT >= 33) optional += Manifest.permission.POST_NOTIFICATIONS
+        return optional
+    }
+
     private fun checkPermissionsAndStart() {
-        val requiredPermissions = if (mode == MODE_SAFETY) {
-            arrayOf(Manifest.permission.CAMERA)
-        } else {
-            NAVIGATION_PERMISSIONS
-        }
+        val requiredPermissions = requiredPermissions() + optionalPermissions()
         // 🛡️ VALIDACIÓN: Verificar permisos CRÍTICOS antes de continuar
         val missingPermissions = requiredPermissions.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
@@ -358,7 +450,7 @@ class NavigationActivity : AppCompatActivity() {
             startNavigation()
         } else {
             Log.w(TAG, "⚠️ Permisos faltantes: ${missingPermissions.joinToString()}")
-            audioManager.speakSystem("Se necesitan los permisos indicados para este modo")
+            audioManager.confirm("Se necesitan los permisos indicados para este modo")
             permissionLauncher.launch(requiredPermissions)
         }
     }
@@ -423,7 +515,7 @@ class NavigationActivity : AppCompatActivity() {
                         val label = localizedObjectLabel(obstacle.label)
                         binding.hazardCard.visibility = View.VISIBLE
                         binding.tvHazardWarning.text = if (result.hazardLevel == HazardLevel.CRITICAL) {
-                            "PELIGRO: $label muy cerca"
+                            "Peligro: $label muy cerca"
                         } else {
                             "Precaución: $label delante"
                         }
@@ -452,10 +544,10 @@ class NavigationActivity : AppCompatActivity() {
 
     private fun showDetectorUnavailable(reason: String) {
         binding.hazardCard.visibility = View.VISIBLE
-        binding.tvHazardWarning.text = "DETECCIÓN NO DISPONIBLE"
+        binding.tvHazardWarning.text = "Detección no disponible"
         if (!detectorUnavailableAnnounced) {
             audioManager.alertSafety(HazardLevel.WARNING)
-            audioManager.speakSystem("Detección no disponible. Detente y comprueba el entorno.")
+            audioManager.confirm("Detección no disponible. Detente y comprueba el entorno.")
             detectorUnavailableAnnounced = true
         }
         Log.e(TAG, reason)
@@ -464,12 +556,12 @@ class NavigationActivity : AppCompatActivity() {
     private fun describeObstacle() {
         val result = latestSafetyResult
         if (result == null || !result.isOperational) {
-            audioManager.speakSystem("No puedo analizar la imagen ahora. Detente y comprueba el entorno.")
+            audioManager.confirm("No puedo analizar la imagen ahora. Detente y comprueba el entorno.")
             return
         }
         val obstacle = result.primaryObstacle
         if (obstacle == null) {
-            audioManager.speakSystem("No identifico ningún objeto en la imagen. Esto no confirma que el paso esté libre.")
+            audioManager.confirm("No identifico ningún objeto en la imagen. Esto no confirma que el paso esté libre.")
             return
         }
         val horizontalPosition = when {
@@ -483,7 +575,7 @@ class NavigationActivity : AppCompatActivity() {
             else -> "lejos"
         }
         val label = localizedObjectLabel(obstacle.label, "un objeto no identificado")
-        audioManager.speakSystem("Detecto $label $horizontalPosition, $proximity.")
+        audioManager.confirm("Detecto $label $horizontalPosition, $proximity.")
     }
 
     private fun localizedObjectLabel(label: String?, fallback: String = "obstáculo"): String {
@@ -536,10 +628,8 @@ class NavigationActivity : AppCompatActivity() {
                         binding.mapView.controller.animateTo(myLocation)
                         binding.mapView.controller.setZoom(19.0) // Zoom callejero
                         
-                        // ¡AQUÍ calculamos la ruta REAL desde ubicación actual!
-                        calculateRouteFromCurrentLocation()
-                        
-                        audioManager.speakSystem("Ubicación detectada. Calculando ruta.")
+                        // La ruta la calcula el flujo de ubicación cuando el GPS es preciso;
+                        // aquí no se calcula para no pisar una ruta ya cargada.
                     } else {
                         Log.w(TAG, "⚠️ GPS First Fix devolvió null")
                     }
@@ -597,11 +687,26 @@ class NavigationActivity : AppCompatActivity() {
             Log.d(TAG, "Modo grabación: no calcular ruta automáticamente")
             return
         }
+        // Pantalla recreada con la guía en marcha: la ruta ya existe, no se reinicia.
+        if (resumedSession && activeRouteGeometry.isNotEmpty() && !isReroute) return
 
-        val lastLocation = locationSensorManager.getFreshLocation()
+        // Nunca dos cálculos a la vez ni un segundo cálculo que pise la ruta en curso.
+        if (routeCalculationInProgress) return
+        if (!isReroute && activeRouteGeometry.isNotEmpty()) return
+
+        // Solo con un GPS fresco y de 10 m o mejor: con 20 m la ruta puede salir de otra calle.
+        val lastLocation = locationSensorManager.getFreshLocation(
+            maxAgeMs = PreciseFixPolicy.MAX_AGE_MS, maxAccuracyMeters = PreciseFixPolicy.MAX_ACCURACY_METERS)
         if (lastLocation == null) {
-            Log.w(TAG, "No se puede iniciar: el GPS aún no es reciente y preciso")
-            binding.tvNavigationStatus.text = "ESPERANDO GPS PRECISO..."
+            val accuracy = locationSensorManager.getLastKnownLocation()?.takeIf { it.hasAccuracy() }?.accuracy
+            Log.w(TAG, "Esperando GPS preciso (±$accuracy m)")
+            binding.tvNavigationStatus.text = accuracy?.let { "Esperando GPS preciso (error ${it.toInt()} m)" }
+                ?: "Esperando la ubicación GPS…"
+            val now = System.currentTimeMillis()
+            if (now - lastPrecisionWarningMs >= 30_000L) {
+                lastPrecisionWarningMs = now
+                audioManager.speakNavigation(PreciseFixPolicy.waitingMessage(accuracy))
+            }
             return
         }
 
@@ -610,16 +715,14 @@ class NavigationActivity : AppCompatActivity() {
             loadSavedRoute(lastLocation)
             return
         }
-
-        if (routeCalculationInProgress) return
         val startLat = lastLocation.latitude
         val startLon = lastLocation.longitude
         
         // Validar que tenemos coordenadas de destino
         if (destinationLat == 0.0 && destinationLon == 0.0) {
             Log.w(TAG, "⚠️ No hay coordenadas de destino")
-            binding.tvNavigationStatus.text = "RUTA GUARDADA SIN TRAZADO"
-            audioManager.speakSystem("Esta ruta no contiene suficientes puntos para navegar.")
+            binding.tvNavigationStatus.text = "Ruta guardada sin trazado"
+            audioManager.confirm("Esta ruta no contiene suficientes puntos para navegar.")
             return
         }
 
@@ -628,11 +731,11 @@ class NavigationActivity : AppCompatActivity() {
         Log.d(TAG, "🚀 Calculando ruta: ($startLat, $startLon) -> ($destinationLat, $destinationLon)")
 
         binding.tvNavigationStatus.text = if (isReroute) {
-            "🔄 RECALCULANDO RUTA..."
+            "Recalculando la ruta…"
         } else {
-            "🔄 BUSCANDO RUTA..."
+            "Buscando la ruta…"
         }
-        binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this, android.R.color.holo_orange_light))
+        binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this, com.blindnav.app.R.color.bn_warning))
         
         lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -668,43 +771,45 @@ class NavigationActivity : AppCompatActivity() {
                             // 🗺️ Dibujar ruta con geometría detallada + nodos de instrucción
                             drawRouteOnMap(routeResult.polyline)
                             activeRouteGeometry = routeResult.road.mRouteHigh.toList()
+                            session?.routeGeometry = routeResult.road.mRouteHigh.map { GeoCoordinate(it.latitude, it.longitude) }
+                            session?.followingSavedPath = false
                         
                         // 📢 Feedback al usuario (diferente para recálculo vs inicial)
                         val distanceKm = routeResult.totalDistance / 1000
                         val distanceText = if (distanceKm >= 1.0) {
                             String.format("%.1f kilómetros", distanceKm)
                         } else {
-                            "${routeResult.totalDistance.toInt()} metros"
+                            routeResult.totalDistance.toInt().let { if (it == 1) "1 metro" else "$it metros" }
                         }
                         
                         if (isReroute) {
-                            binding.tvNavigationStatus.text = "✅ RUTA ACTUALIZADA"
+                            binding.tvNavigationStatus.text = "Ruta actualizada"
                             audioManager.speakNavigation("Nueva ruta calculada. $distanceText.")
                             isReroute = false
                         } else {
-                            binding.tvNavigationStatus.text = "✅ RUTA CALCULADA"
+                            binding.tvNavigationStatus.text = "Ruta calculada"
                             audioManager.speakNavigation("Ruta calculada. $distanceText. Navegación iniciada.")
                         }
                             if (!routeResult.accessibility.dataAvailable) {
-                                audioManager.speakSystem("No se pudieron verificar los datos de accesibilidad de OpenStreetMap.")
+                                audioManager.confirm("No se pudieron verificar los datos de accesibilidad de OpenStreetMap.")
                             } else if (routeResult.accessibility.steps > 0) {
-                                audioManager.speakSystem("Aviso: la alternativa disponible contiene escaleras.")
+                                audioManager.confirm("Aviso: la alternativa disponible contiene escaleras.")
                             }
-                            binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this@NavigationActivity, android.R.color.holo_green_light))
+                            binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this@NavigationActivity, com.blindnav.app.R.color.bn_ok))
                             routeCalculationInProgress = false
                         }
 
                         is OSRMRouteProvider.RouteFetchResult.Failure -> {
                             val errorMessage = routeResponse.userMessage
                             Log.w(TAG, "⚠️ Fallo de OSRM: $errorMessage")
-                            binding.tvNavigationStatus.text = "⚠️ SIN RUTA"
+                            binding.tvNavigationStatus.text = "Sin ruta"
                             binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this@NavigationActivity, android.R.color.holo_red_light))
                             if (isReroute) {
                                 guidedNavigationManager.stopNavigation()
-                                audioManager.speakSystem("No se pudo recalcular. Detente en un lugar seguro. $errorMessage")
+                                audioManager.confirm("No se pudo recalcular. Detente en un lugar seguro. $errorMessage")
                                 isReroute = false
                             } else {
-                                audioManager.speakSystem(errorMessage)
+                                audioManager.confirm(errorMessage)
                             }
                             routeCalculationInProgress = false
                         }
@@ -720,10 +825,10 @@ class NavigationActivity : AppCompatActivity() {
                         "⚠️ Error: $errorMsg",
                         Toast.LENGTH_LONG
                     ).show()
-                    binding.tvNavigationStatus.text = "⚠️ SIN RUTA"
+                    binding.tvNavigationStatus.text = "Sin ruta"
                     binding.tvNavigationStatus.setTextColor(ContextCompat.getColor(this@NavigationActivity, android.R.color.holo_red_light))
                     
-                    audioManager.speakSystem(errorMsg)
+                    audioManager.confirm(errorMsg)
                     isReroute = false
                     routeCalculationInProgress = false
                 }
@@ -735,6 +840,25 @@ class NavigationActivity : AppCompatActivity() {
         routeCalculationInProgress = true
         lifecycleScope.launch(Dispatchers.IO) {
             val storedRoute = database.routeDao().getRouteById(routeId)
+            // Ruta a un destino buscado: no se reutiliza el trazado guardado (se calculó desde
+            // donde estabas entonces). Se recalcula ahora desde la posición precisa actual.
+            val autoDestination = storedRoute?.description?.takeIf { it.startsWith("AUTO_DEST:") }
+                ?.removePrefix("AUTO_DEST:")?.substringBefore("|")?.split(",")
+                ?.mapNotNull { it.trim().toDoubleOrNull() }?.takeIf { it.size == 2 }
+            if (autoDestination != null) {
+                withContext(Dispatchers.Main) {
+                    routeCalculationInProgress = false
+                    destinationLat = autoDestination[0]
+                    destinationLon = autoDestination[1]
+                    destinationName = storedRoute.name.removePrefix("Ruta a ")
+                    session?.destinationLat = destinationLat
+                    session?.destinationLon = destinationLon
+                    session?.destinationName = destinationName
+                    binding.tvDestinationName.text = "Hacia ${destinationName.substringBefore(",")}"
+                    calculateRouteFromCurrentLocation()
+                }
+                return@launch
+            }
             val points = database.pathPointDao().getPointsByRoute(routeId).first()
             val events = database.mapEventDao().getEventsByRoute(routeId).first()
             val savedCheckpoints = database.checkpointDao().getCheckpointsByRoute(routeId).first()
@@ -748,17 +872,19 @@ class NavigationActivity : AppCompatActivity() {
             withContext(Dispatchers.Main) {
                 routeCalculationInProgress = false
                 if (route == null) {
-                    binding.tvNavigationStatus.text = "RUTA GUARDADA INCOMPLETA"
-                    audioManager.speakSystem("La ruta está incompleta: faltan puntos GPS o el final de un tramo grabado.")
+                    binding.tvNavigationStatus.text = "Ruta guardada incompleta"
+                    audioManager.confirm("La ruta está incompleta: faltan puntos GPS o el final de un tramo grabado.")
                     return@withContext
                 }
                 val pointsOnMap = route.geometry.map { GeoPoint(it.latitude, it.longitude) }
-                binding.tvDestinationName.text = "→ ${storedRoute?.name ?: "Ruta guardada"}"
+                binding.tvDestinationName.text = storedRoute?.name ?: "Ruta guardada"
                 val polyline = org.osmdroid.views.overlay.Polyline().apply { setPoints(pointsOnMap) }
                 drawRouteOnMap(polyline)
                 isFollowingSavedPath = true
+                session?.routeGeometry = route.geometry
+                session?.followingSavedPath = true
                 guidedNavigationManager.startNavigation(route.checkpoints, route.geometry, route.recordedInstructions)
-                binding.tvNavigationStatus.text = "RUTA GRABADA LISTA"
+                binding.tvNavigationStatus.text = "Ruta grabada lista"
                 val directionText = if (route.reversed) "en sentido inverso" else "en el sentido grabado"
                 audioManager.speakNavigation(
                     "Ruta grabada cargada $directionText. ${route.totalDistanceMeters.toInt()} metros."
@@ -774,12 +900,23 @@ class NavigationActivity : AppCompatActivity() {
     private fun startNavigation() {
         Log.d(TAG, "Starting navigation in mode: $mode")
         
-        if (mode != MODE_SAFETY) locationSensorManager.startTracking()
+        session?.let { active ->
+            active.onRerouteRequested = { requestReroute() }
+            GuidanceForegroundService.onStopRequested = { runOnUiThread { stopAndExit() } }
+            if (resumedSession) {
+                restoreFromSession(active)
+            } else {
+                active.start()
+                GuidanceForegroundService.start(this,
+                    if (mode == MODE_RECORDING) "Grabando ruta. Funciona con la pantalla apagada."
+                    else "Guía activa. Funciona con la pantalla apagada.")
+            }
+        }
         observeCameraAnalysis()
 
         if (mode == MODE_SAFETY) {
             toggleCamera(true)
-            audioManager.speakSystem("Modo protección activado. La cámara permanecerá encendida.")
+            audioManager.confirm("Modo protección activado. La cámara permanecerá encendida.")
         }
         
         if (binding.switchSonar.isChecked) {
@@ -787,41 +924,24 @@ class NavigationActivity : AppCompatActivity() {
         }
         
         // 🎯 Observar estado de GuidedNavigationManager
+        // Sin repeatOnLifecycle: la guía debe seguir con la pantalla apagada.
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+            run {
                 guidedNavigationManager.state.collect { navState: com.blindnav.app.domain.navigation.GuidedNavigationState ->
                     updateNavigationUI(navState)
                 }
             }
         }
 
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                guidedNavigationManager.events.collect { event ->
-                    when (event) {
-                        NavigationEvent.RerouteRequested -> requestReroute()
-                    }
-                }
-            }
-        }
-        
         // Observe location & direction
         if (mode != MODE_SAFETY) {
             navigationJob = lifecycleScope.launch {
-                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                run {
                     locationSensorManager.orientationFlow.collect { orientation ->
-                    lastGpsFixTimestamp = orientation.timestamp
-                    if (System.currentTimeMillis() - orientation.timestamp < 10_000L) {
-                        gpsSignalWarningSent = false
-                    }
-                    if (mode == MODE_NAVIGATION && activeRouteGeometry.isEmpty() && !routeCalculationInProgress) {
+                    if (mode == MODE_NAVIGATION && (activeRouteGeometry.isEmpty() || isReroute) && !routeCalculationInProgress) {
                         calculateRouteFromCurrentLocation()
                     }
-                    
-                    // Si estamos grabando, guardar PathPoint periódicamente
-                    if (mode == MODE_RECORDING && currentRouteId > 0) {
-                        savePathPointPeriodically(orientation)
-                    }
+
                     }
                 }
             }
@@ -830,28 +950,213 @@ class NavigationActivity : AppCompatActivity() {
         // Crear ruta si estamos en modo grabación
         if (mode == MODE_RECORDING) {
             lifecycleScope.launch {
+                if (currentRouteId > 0) {
+                    // Pantalla recreada con la grabación en marcha: no se crea otra ruta.
+                    audioManager.confirm("La grabación sigue en marcha.")
+                    return@launch
+                }
                 try {
-                    if (currentRouteId <= 0) currentRouteId = createNewRoute()
+                    currentRouteId = createNewRoute()
                 } catch (e: Exception) {
                     audioManager.speakNavigation("No se ha podido iniciar la grabación.")
-                    binding.tvNavigationStatus.text = "ERROR AL CREAR RUTA"
+                    binding.tvNavigationStatus.text = "Error al crear la ruta"
                     return@launch
                 }
                 audioManager.speakNavigation("Grabación iniciada. Apunta el móvil hacia donde caminas. Pulsa Empieza aquí para un paso de cebra, un tramo recto o un giro. Al terminarlo, pulsa Acaba aquí.")
             }
-        } else if (mode == MODE_NAVIGATION) {
+        } else if (mode == MODE_NAVIGATION && !resumedSession) {
             audioManager.speakNavigation("Navegación iniciada. Calculando ruta...")
         }
 
-        if (mode != MODE_SAFETY) startGpsSignalMonitor()
         acquireWakeLock()
+        if (mode != MODE_SAFETY) startCrossingViewLoop()
+    }
+
+    // ============================================
+    // PASO DE CEBRA: CÁMARA VISIBLE CON LÍNEAS AR
+    // ============================================
+
+    private var crossingViewShown = false
+    private var assistPanel: View? = null
+    private var lastGpsWaitCheckMs = 0L
+    private var crossingFrozen = false
+
+    /** Mientras la cámara del paso de cebra está encendida, se ve en pantalla con las líneas. */
+    private fun startCrossingViewLoop() {
+        binding.btnCrossingPhoto.setOnClickListener {
+            audioManager.tick()
+            if (crossingFrozen) unfreezeCrossingView() else takeCrossingPhoto()
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    while (true) {
+                        syncCrossingView()
+                        delay(150L)
+                    }
+                } finally {
+                    // Pantalla oculta: la cámara sigue analizando, pero sin vista previa.
+                    hideCrossingView()
+                }
+            }
+        }
+    }
+
+    private fun syncCrossingView() {
+        val assist = session?.crossingAssist ?: return
+        val aligning = session?.isAligning == true
+        if (aligning && !crossingViewShown) {
+            crossingViewShown = true
+            binding.viewFinder.scaleType = androidx.camera.view.PreviewView.ScaleType.FIT_CENTER
+            binding.viewFinder.visibility = View.VISIBLE
+            binding.arOverlay.visibility = View.VISIBLE
+            binding.crossingBar.visibility = View.VISIBLE
+            binding.directionCard.visibility = View.GONE
+            binding.mapView.visibility = View.INVISIBLE
+            if (mode == MODE_RECORDING) binding.recordingPanel.visibility = View.INVISIBLE
+            fitCameraBetweenBars(true)
+            assist.attachPreview(binding.viewFinder)
+        } else if (!aligning && crossingViewShown) {
+            hideCrossingView()
+        }
+        updateAlignButton()
+        checkWaitingForGps()
+        if (!crossingViewShown || crossingFrozen) return
+        val output = assist.output.value
+        binding.arOverlay.show(output, assist.lastPose, assist.lastIntrinsics, assist.cameraHeightM)
+        binding.tvCrossingStatus.text = crossingStatusText(output)
+    }
+
+    private fun hideCrossingView() {
+        if (!crossingViewShown) return
+        crossingViewShown = false
+        crossingFrozen = false
+        session?.crossingAssist?.attachPreview(null)
+        binding.viewFinder.visibility = View.GONE
+        binding.arOverlay.clear()
+        binding.arOverlay.visibility = View.GONE
+        binding.ivCrossingSnapshot.visibility = View.GONE
+        binding.crossingBar.visibility = View.GONE
+        if (mode == MODE_RECORDING) binding.recordingPanel.visibility = View.VISIBLE
+        fitCameraBetweenBars(false)
+        binding.mapView.visibility = View.VISIBLE
+        binding.directionCard.visibility = View.VISIBLE
+        binding.btnCrossingPhoto.text = "Foto"
+    }
+
+    /** La imagen va entre la barra del paso y los botones, para que nada tape el suelo cercano. */
+    private fun fitCameraBetweenBars(between: Boolean) {
+        val set = androidx.constraintlayout.widget.ConstraintSet()
+        set.clone(binding.rootLayout)
+        val bottomAnchor = assistPanel?.id ?: binding.bottomControls.id
+        for (id in intArrayOf(binding.viewFinder.id, binding.arOverlay.id, binding.ivCrossingSnapshot.id)) {
+            if (between) {
+                set.connect(id, androidx.constraintlayout.widget.ConstraintSet.TOP, binding.crossingBar.id,
+                    androidx.constraintlayout.widget.ConstraintSet.BOTTOM)
+                set.connect(id, androidx.constraintlayout.widget.ConstraintSet.BOTTOM, bottomAnchor,
+                    androidx.constraintlayout.widget.ConstraintSet.TOP)
+            } else {
+                set.connect(id, androidx.constraintlayout.widget.ConstraintSet.TOP,
+                    androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.TOP)
+                set.connect(id, androidx.constraintlayout.widget.ConstraintSet.BOTTOM,
+                    androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.BOTTOM)
+            }
+        }
+        set.applyTo(binding.rootLayout)
+    }
+
+    /** Mientras no hay ruta porque falta GPS preciso, se dice qué pasa (antes no se decía nada). */
+    private fun checkWaitingForGps() {
+        if (mode != MODE_NAVIGATION || activeRouteGeometry.isNotEmpty() || routeCalculationInProgress) return
+        val now = System.currentTimeMillis()
+        if (now - lastGpsWaitCheckMs < 2_000L) return
+        lastGpsWaitCheckMs = now
+        val location = locationSensorManager.getLastKnownLocation()
+        val precise = location != null && location.hasAccuracy() &&
+            PreciseFixPolicy.isPrecise(location.time, location.accuracy, now)
+        if (precise) return
+        val accuracy = location?.takeIf { it.hasAccuracy() && now - it.time < 10_000L }?.accuracy
+        binding.tvNavigationStatus.text = accuracy?.let { "Esperando GPS preciso (error ${it.toInt()} m)" }
+            ?: "Esperando la ubicación GPS…"
+        binding.tvNavigationStatus.setTextColor(getColor(com.blindnav.app.R.color.bn_warning))
+        if (now - lastPrecisionWarningMs >= 30_000L) {
+            lastPrecisionWarningMs = now
+            audioManager.speakNavigation(PreciseFixPolicy.waitingMessage(accuracy))
+        }
+    }
+
+    private fun crossingStatusText(output: com.blindnav.app.domain.crossing.AlignerOutput?): String {
+        if (output == null) return "Encendiendo la cámara…"
+        output.segmentation?.qualityIssue?.let { return "Imagen $it: sin indicaciones" }
+        val observation = output.observation
+        val angle = output.fusedAngleDeg
+        return when {
+            output.cameraInControl && angle != null -> {
+                val dir = when {
+                    kotlin.math.abs(angle) <= 8f -> "vas recto"
+                    angle > 0 -> "gira ${kotlin.math.abs(angle).toInt()}° a la derecha"
+                    else -> "gira ${kotlin.math.abs(angle).toInt()}° a la izquierda"
+                }
+                "Paso de cebra · $dir"
+            }
+            output.anchorAngleDeg != null -> "Líneas guardadas (la cámara no ve las franjas)"
+            observation != null && observation.detected ->
+                "Posible paso: ${observation.stripeCount} franjas, confianza ${(observation.confidence * 100).toInt()} %"
+            else -> "Buscando el paso de cebra…"
+        }
+    }
+
+    /** Foto fija: congela la imagen, dibuja lo detectado y lo dice en voz alta. */
+    private fun takeCrossingPhoto() {
+        val assist = session?.crossingAssist ?: return
+        audioManager.confirm("Haciendo foto.")
+        assist.requestSnapshot { snapshot ->
+            runOnUiThread {
+                if (snapshot == null) {
+                    audioManager.confirm("No se pudo hacer la foto.")
+                    return@runOnUiThread
+                }
+                crossingFrozen = true
+                binding.ivCrossingSnapshot.setImageBitmap(snapshot.bitmap)
+                binding.ivCrossingSnapshot.visibility = View.VISIBLE
+                binding.arOverlay.show(snapshot.output, snapshot.pose, snapshot.intrinsics, assist.cameraHeightM)
+                binding.btnCrossingPhoto.text = "Vídeo"
+                val text = describeSnapshot(snapshot.output)
+                binding.tvCrossingStatus.text = text
+                audioManager.confirm(text)
+            }
+        }
+    }
+
+    private fun unfreezeCrossingView() {
+        crossingFrozen = false
+        binding.ivCrossingSnapshot.visibility = View.GONE
+        binding.btnCrossingPhoto.text = "Foto"
+        audioManager.confirm("Vídeo en directo.")
+    }
+
+    private fun describeSnapshot(output: com.blindnav.app.domain.crossing.AlignerOutput): String {
+        output.segmentation?.qualityIssue?.let { return "La foto está $it. No puedo ver el paso de cebra." }
+        val observation = output.observation ?: return "No veo un paso de cebra en la foto."
+        if (!observation.detected) return "No veo un paso de cebra en la foto."
+        if (observation.confidence < 0.5f) {
+            return "Posible paso de cebra, con poca confianza. Apunta la cámara más hacia el suelo o acércate."
+        }
+        val angle = observation.angleErrorDeg
+        val alignment = if (kotlin.math.abs(angle) <= 8f) "Estás alineado con el paso."
+            else "El paso está ${kotlin.math.abs(angle).toInt()} grados a tu ${if (angle > 0) "derecha" else "izquierda"}."
+        val lateral = observation.lateralOffsetM?.let {
+            when {
+                kotlin.math.abs(it) <= 0.3f -> " Estás en el centro."
+                it > 0 -> " Estás ${"%.1f".format(it)} metros a la derecha del centro."
+                else -> " Estás ${"%.1f".format(-it)} metros a la izquierda del centro."
+            }
+        } ?: ""
+        return "Paso de cebra detectado, ${observation.stripeCount} franjas. $alignment$lateral"
     }
 
     private fun requestReroute() {
-        if (isFollowingSavedPath) {
-            audioManager.speakNavigation("Te has alejado de la ruta grabada. Vuelve hacia la línea marcada.")
-            return
-        }
+        if (isFollowingSavedPath) return // la sesión ya indica hacia dónde queda la ruta grabada
         val currentTime = System.currentTimeMillis()
         val timeSinceLastReroute = currentTime - lastRerouteTime
 
@@ -861,7 +1166,7 @@ class NavigationActivity : AppCompatActivity() {
 
         lastRerouteTime = currentTime
         isReroute = true
-        audioManager.speakNavigation("Recalculando ruta")
+        audioManager.speakNavigation("Te has salido de la ruta. Recalculando desde donde estás.")
 
         lifecycleScope.launch {
             delay(500)
@@ -869,29 +1174,28 @@ class NavigationActivity : AppCompatActivity() {
         }
     }
 
-    private fun startGpsSignalMonitor() {
-        gpsMonitorJob?.cancel()
-        gpsMonitorJob = lifecycleScope.launch {
-            while (true) {
-                val now = System.currentTimeMillis()
-                val withoutSignalMs = now - lastGpsFixTimestamp
-                if (lastGpsFixTimestamp > 0 && withoutSignalMs > 10_000L && !gpsSignalWarningSent) {
-                    gpsSignalWarningSent = true
-                    audioManager.speakSystem("Buscando señal GPS...")
-                }
-                delay(2000L)
-            }
+    /** Pantalla recreada con la guía en marcha: se redibuja la ruta sin recalcular ni reiniciar. */
+    private fun restoreFromSession(active: GuidanceSession) {
+        isFollowingSavedPath = active.followingSavedPath
+        if (active.routeGeometry.isNotEmpty()) {
+            savedRouteLoadAttempted = true
+            drawRouteOnMap(org.osmdroid.views.overlay.Polyline().apply {
+                setPoints(active.routeGeometry.map { GeoPoint(it.latitude, it.longitude) })
+            })
         }
+        binding.tvNavigationStatus.text = if (mode == MODE_RECORDING) "Grabando ruta" else "Guía en marcha"
+        BlackBox.event("ui", "pantalla_reenganchada")
     }
     
     /**
      * 🎯 Actualiza la UI con el estado de navegación guiada
      */
     private fun updateNavigationUI(navState: com.blindnav.app.domain.navigation.GuidedNavigationState) {
+        updateAlignButton()
         if (navState.hasArrived) {
-            binding.tvNavigationStatus.text = "DESTINO ALCANZADO"
+            binding.tvNavigationStatus.text = "Has llegado"
             binding.tvNavigationStatus.setTextColor(
-                ContextCompat.getColor(this, android.R.color.holo_green_light)
+                ContextCompat.getColor(this, com.blindnav.app.R.color.bn_ok)
             )
             return
         }
@@ -903,16 +1207,16 @@ class NavigationActivity : AppCompatActivity() {
         else safetyAnalyzer.disableCrossingGuardMode()
 
         if (!navState.locationReliable) {
-            binding.tvNavigationStatus.text = "GPS IMPRECISO: DETENTE"
+            binding.tvNavigationStatus.text = "GPS impreciso: detente"
             binding.tvNavigationStatus.setTextColor(
-                ContextCompat.getColor(this, android.R.color.holo_orange_light)
+                ContextCompat.getColor(this, com.blindnav.app.R.color.bn_warning)
             )
             return
         }
         
         // Actualizar checkpoint actual
         navState.currentCheckpoint?.let { checkpoint ->
-            binding.tvNextCheckpoint.text = "Próximo: ${checkpoint.description}"
+            binding.tvNextCheckpoint.text = "Próximo: ${com.blindnav.app.domain.navigation.InstructionText.simplifyStreet(checkpoint.description)}"
         }
         
         // Actualizar instrucción actual si hay dirección
@@ -933,9 +1237,9 @@ class NavigationActivity : AppCompatActivity() {
                 navState.isInCrossingMode -> {
                     val error = navState.crossingHeadingErrorDegrees ?: 0f
                     when {
-                        kotlin.math.abs(error) <= 15f -> "CRUZANDO: VAS RECTO"
-                        error > 0 -> "CRUZANDO: CORRIGE A LA DERECHA"
-                        else -> "CRUZANDO: CORRIGE A LA IZQUIERDA"
+                        kotlin.math.abs(error) <= 15f -> "En el paso: vas recto"
+                        error > 0 -> "En el paso: corrige a la derecha"
+                        else -> "En el paso: corrige a la izquierda"
                     }
                 }
                 direction.isAhead -> "Próximo punto delante - $distanceText"
@@ -967,15 +1271,15 @@ class NavigationActivity : AppCompatActivity() {
             // Cambiar color si está en modo cruce
             binding.tvCurrentInstruction.setTextColor(
                 if (navState.isInCrossingMode) {
-                    ContextCompat.getColor(this, android.R.color.holo_orange_light)
+                    ContextCompat.getColor(this, com.blindnav.app.R.color.bn_warning)
                 } else {
-                    ContextCompat.getColor(this, android.R.color.holo_green_light)
+                    ContextCompat.getColor(this, com.blindnav.app.R.color.bn_ok)
                 }
             )
         }
         
         // Actualizar estado de navegación
-        binding.tvNavigationStatus.text = "NAVEGANDO (${navState.currentIndex + 1}/${navState.totalCheckpoints})"
+        binding.tvNavigationStatus.text = "Guiando: punto ${navState.currentIndex + 1} de ${navState.totalCheckpoints}"
     }
 
     private fun updateDirectionUI(orientation: UserOrientation) {
@@ -1047,48 +1351,16 @@ class NavigationActivity : AppCompatActivity() {
         return database.routeDao().insert(route)
     }
 
-    private var lastPathPointTime = 0L
-    private var lastRecordedCoordinate: GeoCoordinate? = null
-    
-    private fun savePathPointPeriodically(orientation: UserOrientation) {
-        if (stoppingRecording) return
-        val now = System.currentTimeMillis()
-        if (now - orientation.timestamp !in 0..5_000L || orientation.accuracy !in 0f..12f) return
-        val coordinate = GeoCoordinate(orientation.latitude, orientation.longitude)
-        val movedMeters = lastRecordedCoordinate?.let {
-            com.blindnav.app.domain.navigation.RouteGeometry.distanceMeters(it, coordinate)
-        } ?: Double.MAX_VALUE
-        if (movedMeters >= 3.0 && now - lastPathPointTime > 1_500L) {
-            lastPathPointTime = now
-            lastRecordedCoordinate = coordinate
-            
-            lifecycleScope.launch {
-                val pathPoint = PathPoint(
-                    routeId = currentRouteId,
-                    latitude = orientation.latitude,
-                    longitude = orientation.longitude,
-                    timestamp = now
-                )
-                try {
-                    recordingMutex.withLock { database.pathPointDao().insert(pathPoint) }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error guardando trazado", e)
-                    binding.tvNavigationStatus.text = "ERROR AL GUARDAR TRAZADO"
-                }
-            }
-        }
-    }
-
     private fun captureAnchor(): UserOrientation? {
         if (currentRouteId <= 0 || recordingWriteInProgress || stoppingRecording || instructionEditor != null || dictationAnchor != null) return null
         if (pendingManeuver != null) {
-            audioManager.speakSystem("Marca primero Acaba aquí o cancela el tramo pendiente.")
+            audioManager.confirm("Marca primero Acaba aquí o cancela el tramo pendiente.")
             return null
         }
         val orientation = locationSensorManager.getCurrentOrientation()
         if (System.currentTimeMillis() - orientation.timestamp !in 0..5_000L ||
             orientation.accuracy !in 0f..12f || !locationSensorManager.isHeadingReliable()) {
-            audioManager.speakSystem("Espera un GPS preciso y calibra la brújula. Mantén el móvil apuntando hacia delante.")
+            audioManager.confirm("Espera un GPS preciso y calibra la brújula. Mantén el móvil apuntando hacia delante.")
             return null
         }
         return orientation
@@ -1097,6 +1369,7 @@ class NavigationActivity : AppCompatActivity() {
     private fun beginDictation(type: EventType? = null) {
         val anchor = captureAnchor() ?: return
         audioManager.clearGuidance()
+        audioManager.holdSpeech(true)
         dictationAnchor = anchor
         dictationType = type
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -1110,7 +1383,8 @@ class NavigationActivity : AppCompatActivity() {
         } catch (e: android.content.ActivityNotFoundException) {
             dictationAnchor = null
             dictationType = null
-            audioManager.speakSystem("Dictado no disponible. Puedes escribir la instrucción.")
+            audioManager.holdSpeech(false)
+            audioManager.confirm("Dictado no disponible. Puedes escribir la instrucción.")
             reviewInstruction("", anchor, type)
         }
     }
@@ -1175,6 +1449,7 @@ class NavigationActivity : AppCompatActivity() {
                     if (type == EventType.TURN || explicitEnd) {
                         pendingManeuver = event
                     }
+                    if (type == EventType.CROSSING) refineCrossingWithCamera(event)
                     binding.tvNextCheckpoint.text = "Guardada: $text"
                     updateRecordingButtons()
                     audioManager.speakNavigation(if (explicitEnd)
@@ -1190,12 +1465,48 @@ class NavigationActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * La cámara mide la dirección real de las franjas y se guarda en la ruta como rumbo del
+     * paso de cebra. Si no se ven, se queda el de la brújula y se dice.
+     */
+    private fun refineCrossingWithCamera(event: MapEvent) {
+        val active = session ?: return
+        audioManager.confirm("Midiendo el paso de cebra con la cámara. Apunta a las franjas, quieto, unos segundos.")
+        active.measureCrossingAxis { axis ->
+            lifecycleScope.launch {
+                if (axis == null) {
+                    audioManager.confirm("No he visto las franjas. Guardo la dirección de la brújula.")
+                    BlackBox.event("crossing_measure", "sin franjas brújula=${event.bearing}")
+                    return@launch
+                }
+                val difference = RouteGeometry.signedHeadingError(event.bearing, axis)
+                BlackBox.event("crossing_measure", "camara=$axis brujula=${event.bearing} dif=$difference")
+                if (kotlin.math.abs(difference) > 35f) {
+                    audioManager.confirm("La cámara y la brújula no coinciden. Guardo la dirección de la brújula; " +
+                        "comprueba que apuntas al otro lado del paso.")
+                    return@launch
+                }
+                try {
+                    recordingMutex.withLock {
+                        val updated = event.copy(targetBearing = axis, bearing = axis)
+                        database.mapEventDao().update(updated)
+                        if (pendingManeuver?.id == event.id) pendingManeuver = updated
+                    }
+                    audioManager.confirm("Paso de cebra medido con la cámara. Ya puedes cruzar con el acompañante " +
+                        "y pulsar Acaba aquí en la otra acera.")
+                } catch (e: Exception) {
+                    Log.e(TAG, "No se pudo guardar la medida del paso", e)
+                }
+            }
+        }
+    }
+
     private fun finishRecordedManeuver() {
         val maneuver = pendingManeuver ?: return
         if (recordingWriteInProgress) return
         val end = locationSensorManager.getCurrentOrientation()
         if (!locationSensorManager.isHeadingReliable() || System.currentTimeMillis() - end.timestamp !in 0..5_000L || end.accuracy !in 0f..12f) {
-            audioManager.speakSystem("Espera un GPS y una brújula fiables para guardar el final.")
+            audioManager.confirm("Espera un GPS y una brújula fiables para guardar el final.")
             return
         }
         val angle = RouteGeometry.signedHeadingError(maneuver.bearing, end.bearing)
@@ -1256,6 +1567,140 @@ class NavigationActivity : AppCompatActivity() {
                 audioManager.speakNavigation("No se pudo cancelar el tramo. Vuelve a intentarlo.")
             } finally { recordingWriteInProgress = false }
         }
+    }
+
+    // ============================================
+    // CAJA NEGRA, SERVICIO, SENSORES Y PASO DE CEBRA
+    // ============================================
+
+    /** Fin explícito de la guía (Detener, atrás, notificación): se cierra la sesión y el servicio. */
+    private fun endGuidance() {
+        GuidanceForegroundService.onStopRequested = null
+        if (session != null) {
+            GuidanceForegroundService.stop(this)
+            GuidanceSession.end()
+            session = null
+        }
+    }
+
+    /** Botones del recorrido: marcar problema, estado de sensores, comando de voz y alinear. */
+    private fun setupAssistButtons() {
+        val density = resources.displayMetrics.density
+        fun button(label: String, description: String, action: () -> Unit) = MaterialButton(this).apply {
+            text = label
+            textSize = 17f
+            contentDescription = description
+            minHeight = (68 * density).toInt()
+            setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            setOnClickListener { BlackBox.event("button", label); audioManager.tick(); action() }
+        }
+        fun row(vararg buttons: MaterialButton) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            buttons.forEach { addView(it) }
+        }
+        val first = row(
+            button("Marcar problema", "Marcar problema en este punto del recorrido") { markProblem() },
+            button("Sensores", "¿Cómo están los sensores?") { announceSensorStatus() })
+        val voice = button("Comando de voz", "Comando de voz: marcar problema, sensores, repetir o paso de cebra") { listenForCommand() }
+        if (mode == MODE_RECORDING) {
+            // Dentro del panel de grabación, siempre visibles aunque haya un tramo pendiente.
+            binding.recordingActions.addView(first)
+            binding.recordingActions.addView(row(voice))
+            return
+        }
+        val align = button("Paso de cebra", "Alinear en paso de cebra con la cámara") { toggleManualCrossing() }
+        alignButton = align
+        val panel = LinearLayout(this).apply {
+            id = View.generateViewId()
+            orientation = LinearLayout.VERTICAL
+            addView(first)
+            addView(row(voice, align))
+        }
+        val params = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.WRAP_CONTENT).apply {
+            startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            bottomToTop = binding.bottomControls.id
+            marginStart = (12 * density).toInt()
+            marginEnd = (6 * density).toInt()
+        }
+        binding.rootLayout.addView(panel, params)
+        assistPanel = panel
+    }
+
+    private fun markProblem() {
+        if (!BlackBox.isRecording) {
+            audioManager.confirm("No se están guardando los datos del recorrido. Actívalo en Ajustes.")
+            return
+        }
+        val orientation = locationSensorManager.getCurrentOrientation()
+        BlackBox.event("mark", "lat=${orientation.latitude} lon=${orientation.longitude} " +
+            "instruccion=${guidedNavigationManager.state.value.currentIndex}")
+        feedbackManager.vibrateConfirmation()
+        audioManager.confirm("Problema marcado.")
+    }
+
+    private fun currentSensorReliability(): SensorReliability {
+        val now = System.currentTimeMillis()
+        val location = locationSensorManager.getLastKnownLocation()
+        return SensorReliability(
+            gps = SensorReliabilityEvaluator.gps(location?.let { now - it.time },
+                location?.takeIf { it.hasAccuracy() }?.accuracy),
+            compass = SensorReliabilityEvaluator.compass(locationSensorManager.headingAgeMs(),
+                locationSensorManager.headingSensorAccuracy(), session?.imuSource?.fieldMicroTesla),
+            camera = session?.crossingAssist?.cameraStatus() ?: SensorReliabilityEvaluator.camera(false, null, null, null))
+    }
+
+    /** "¿Cómo están los sensores?": lo dice en voz alta y lo deja en la caja negra. */
+    private fun announceSensorStatus() {
+        val reliability = currentSensorReliability()
+        BlackBox.event("sensors", reliability.logDetail())
+        audioManager.confirm(reliability.spokenSummary())
+    }
+
+    private fun listenForCommand() {
+        audioManager.clearGuidance()
+        // La guía calla mientras se escucha: si no, el micrófono oye la voz de la app.
+        audioManager.holdSpeech(true)
+        try {
+            voiceCommandLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Di: marcar problema, sensores, repetir o paso de cebra")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            })
+        } catch (e: android.content.ActivityNotFoundException) {
+            audioManager.holdSpeech(false)
+            audioManager.confirm("El reconocimiento de voz no está disponible. Usa los botones.")
+        }
+    }
+
+    private fun handleVoiceCommand(text: String) {
+        BlackBox.event("voice_command", text)
+        when (GuidanceVoiceCommandParser.parse(text)) {
+            GuidanceVoiceCommand.MARK_PROBLEM -> markProblem()
+            GuidanceVoiceCommand.SENSOR_STATUS -> announceSensorStatus()
+            GuidanceVoiceCommand.REPEAT -> guidedNavigationManager.repeatInstruction()
+            GuidanceVoiceCommand.STOP -> stopAndExit()
+            GuidanceVoiceCommand.ALIGN_CROSSING ->
+                if (mode == MODE_NAVIGATION) toggleManualCrossing()
+                else audioManager.confirm("La alineación solo está disponible al seguir una ruta.")
+            GuidanceVoiceCommand.UNKNOWN ->
+                audioManager.confirm("No conozco ese comando. Puedes decir: marcar problema, sensores, repetir o paso de cebra.")
+        }
+    }
+
+    /** Alineación activada a mano, fuera de un tramo de paso de cebra grabado. */
+    private fun toggleManualCrossing() {
+        session?.toggleManualCrossing()
+        updateAlignButton()
+    }
+
+    private fun updateAlignButton() {
+        alignButton?.text = if (session?.isAligning == true) "Parar cámara" else "Paso de cebra"
     }
 
     // ============================================
@@ -1321,7 +1766,8 @@ class NavigationActivity : AppCompatActivity() {
             }
             val end = locationSensorManager.getCurrentOrientation()
             if (System.currentTimeMillis() - end.timestamp !in 0..5_000L || end.accuracy !in 0f..12f) {
-                audioManager.speakNavigation("Espera un GPS preciso para guardar el final de la ruta.")
+                // Sin GPS no se puede guardar el final, pero siempre se debe poder salir.
+                offerExitWithoutSaving()
                 return
             }
             stoppingRecording = true
@@ -1343,38 +1789,77 @@ class NavigationActivity : AppCompatActivity() {
         closeNavigation()
     }
 
+    private var exitDialog: AlertDialog? = null
+
+    private fun offerExitWithoutSaving() {
+        if (exitDialog?.isShowing == true) return
+        audioManager.confirm("No hay GPS preciso para guardar el final de la ruta. " +
+            "Elige: seguir grabando, o salir sin guardar esta ruta.")
+        exitDialog = AlertDialog.Builder(this)
+            .setTitle("Sin GPS preciso")
+            .setMessage("No se puede guardar el final de la ruta ahora. Puedes esperar al GPS o salir sin guardar.")
+            .setNegativeButton("Seguir grabando") { _, _ -> audioManager.confirm("Sigo grabando.") }
+            .setPositiveButton("Salir sin guardar") { _, _ -> discardRecordingAndExit() }
+            .show()
+    }
+
+    /** Borra la ruta en grabación (con lo grabado hasta ahora) y sale. */
+    private fun discardRecordingAndExit() {
+        val id = currentRouteId
+        stoppingRecording = true
+        lifecycleScope.launch {
+            try {
+                recordingMutex.withLock {
+                    database.routeDao().getRouteById(id)?.let { database.routeDao().delete(it) }
+                }
+                BlackBox.event("recording", "descartada route=$id")
+                audioManager.confirm("Ruta descartada.")
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo borrar la ruta", e)
+            }
+            currentRouteId = -1
+            closeNavigation()
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { stopAndExit() }
 
     private fun closeNavigation() {
         navigationJob?.cancel()
-        gpsMonitorJob?.cancel()
-        locationSensorManager.stopTracking()
         sonarFeedback.stop()
         if (::cameraSource.isInitialized) cameraSource.stopCamera()
         releaseWakeLock()
-        
-        if (::guidedNavigationManager.isInitialized) {
+
+        if (session == null) {
+            locationSensorManager.stopTracking()
             guidedNavigationManager.stopNavigation()
         }
-        
-        if (mode == MODE_RECORDING && currentRouteId > 0) {
-            audioManager.speakSystem("Grabación guardada")
-        }
-        
+        endGuidance()
         finish()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        
+
         releaseWakeLock()
         if (::cameraSource.isInitialized) cameraSource.release()
-        
-        if (::audioManager.isInitialized) audioManager.release()
         if (::feedbackManager.isInitialized) feedbackManager.release()
         if (::sonarFeedback.isInitialized) sonarFeedback.release()
-        if (::locationSensorManager.isInitialized) locationSensorManager.stopTracking()
-        if (::guidedNavigationManager.isInitialized) guidedNavigationManager.release()
+
+        val active = session
+        if (active != null) {
+            // Si la pantalla se cierra de verdad, la guía termina. Si Android solo la
+            // destruye (memoria, pantalla apagada), la guía sigue en el servicio.
+            active.onRerouteRequested = null
+            GuidanceForegroundService.onStopRequested = null
+            if (isFinishing) endGuidance()
+            else BlackBox.event("ui", "pantalla_destruida_guia_sigue")
+            session = null
+        } else if (mode == MODE_SAFETY) {
+            if (::audioManager.isInitialized) audioManager.release()
+            if (::locationSensorManager.isInitialized) locationSensorManager.stopTracking()
+            if (::guidedNavigationManager.isInitialized) guidedNavigationManager.release()
+        }
     }
 }

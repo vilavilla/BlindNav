@@ -1,5 +1,6 @@
 package com.blindnav.app.ui.preview
 
+import com.blindnav.app.domain.navigation.PreciseFixPolicy
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -155,8 +156,8 @@ class RoutePreviewActivity : AppCompatActivity() {
                         
                         // Anunciar
                         audioManager.speakNavigation(
-                            "$destinationName. $distanceText. $crossings cruces. " +
-                            "Pulsa el botón grande para iniciar navegación."
+                            "${spokenName()}. $distanceText. $crossings cruces. " +
+                            "Pulsa Iniciar navegación, abajo."
                         )
                         binding.btnStartNavigation.isEnabled = true
                     }
@@ -170,7 +171,7 @@ class RoutePreviewActivity : AppCompatActivity() {
             binding.tvCrossings.text = "?"
             binding.tvTime.text = "Calculando..."
             
-            audioManager.speakNavigation("Calculando ruta hacia $destinationName")
+            audioManager.speakNavigation("Calculando ruta hacia ${spokenName()}")
             
             // Obtener ubicación actual y calcular ruta
             lifecycleScope.launch {
@@ -180,25 +181,7 @@ class RoutePreviewActivity : AppCompatActivity() {
                             Manifest.permission.ACCESS_FINE_LOCATION
                         ) == PackageManager.PERMISSION_GRANTED
                     ) {
-                        val fusedLocationClient = LocationServices.getFusedLocationProviderClient(this@RoutePreviewActivity)
-                        fusedLocationClient.getCurrentLocation(
-                            Priority.PRIORITY_HIGH_ACCURACY,
-                            null
-                        ).addOnSuccessListener { location ->
-                            if (location != null) {
-                                calculateRouteWithOSRM(
-                                    location.latitude,
-                                    location.longitude,
-                                    destinationLat,
-                                    destinationLon
-                                )
-                            } else {
-                                showRouteUnavailable("No se pudo obtener tu ubicación actual para calcular la ruta")
-                            }
-                        }.addOnFailureListener {
-                            Log.e(TAG, "Error obteniendo ubicación", it)
-                            showRouteUnavailable("No se pudo obtener tu ubicación actual para calcular la ruta")
-                        }
+                        acquirePreciseLocation(System.currentTimeMillis())
                     } else {
                         showRouteUnavailable("Se requiere permiso de ubicación para calcular la ruta")
                     }
@@ -209,6 +192,47 @@ class RoutePreviewActivity : AppCompatActivity() {
             }
         }
     }
+
+    /**
+     * Pide posiciones hasta tener una de 10 m o mejor (máx. 30 s). Con más error la ruta
+     * podría empezar en otra calle; si no se consigue, se calcula como aproximada y se avisa:
+     * al empezar la guía se vuelve a calcular con una posición precisa.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun acquirePreciseLocation(startedAt: Long, best: android.location.Location? = null) {
+        if (isFinishing || isDestroyed) return
+        LocationServices.getFusedLocationProviderClient(this)
+            .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .addOnSuccessListener { location ->
+                val candidate = listOfNotNull(best, location).minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
+                val accuracy = candidate?.takeIf { it.hasAccuracy() }?.accuracy
+                when {
+                    candidate != null && accuracy != null && accuracy <= PreciseFixPolicy.MAX_ACCURACY_METERS ->
+                        calculateRouteWithOSRM(candidate.latitude, candidate.longitude, destinationLat, destinationLon)
+                    System.currentTimeMillis() - startedAt < 30_000L -> {
+                        binding.tvDistance.text = accuracy?.let { "GPS ±${it.toInt()} m" } ?: "Buscando GPS"
+                        binding.root.postDelayed({ acquirePreciseLocation(startedAt, candidate) }, 2_000L)
+                    }
+                    candidate != null -> {
+                        approximateStart = true
+                        audioManager.speakNavigation("GPS poco preciso. Calculo una ruta aproximada; " +
+                            "se recalculará al empezar la navegación.")
+                        calculateRouteWithOSRM(candidate.latitude, candidate.longitude, destinationLat, destinationLon)
+                    }
+                    else -> showRouteUnavailable("No se pudo obtener tu ubicación actual para calcular la ruta")
+                }
+            }
+            .addOnFailureListener {
+                Log.e(TAG, "Error obteniendo ubicación", it)
+                showRouteUnavailable("No se pudo obtener tu ubicación actual para calcular la ruta")
+            }
+    }
+
+    private var approximateStart = false
+
+    /** Nombre corto para la voz: sin la dirección completa ni el nombre repetido en catalán. */
+    private fun spokenName(): String = destinationName.substringBefore(",").substringBefore(";").trim()
+        .ifBlank { "el destino" }
 
     /**
      * Calcular ruta real usando OSRM
@@ -285,7 +309,7 @@ class RoutePreviewActivity : AppCompatActivity() {
                             }
                             audioManager.speakNavigation(
                                 "Ruta peatonal calculada. $distanceText. $verification. $timeMinutes minutos. " +
-                                    "Pulsa el botón grande para iniciar navegación."
+                                    "Pulsa Iniciar navegación, abajo."
                             )
                             binding.btnStartNavigation.isEnabled = true
 

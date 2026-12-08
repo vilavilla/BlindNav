@@ -6,12 +6,10 @@ import com.blindnav.app.domain.source.FrameData
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -23,21 +21,19 @@ import kotlinx.coroutines.launch
  * 3. Instruye al usuario: "Levanta el móvil y mira a los lados"
  * 4. Alerta inmediatamente si detecta vehículos: "¡COCHE! ESPERA"
  * 
- * MEJORAS FUTURAS:
- * - Detección de paso de cebra (líneas blancas horizontales)
- * - Feedback háptico si el usuario se desvía del centro
- * - Confirmación de que la calle está despejada
+ * La alineación sobre las franjas (ángulo y desplazamiento) la hace el analizador
+ * de cámara que se pasa en [alignment]; esta clase añade la vigilancia de vehículos.
+ * Nunca confirma que la calle esté despejada ni que se pueda cruzar.
  */
 class CrossingGuard(
     private val safetyAnalyzer: SafetyAnalyzer,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
+    /** Alineación con cámara sobre las franjas (CameraCrossingAnalyzer); opcional. */
+    private val alignment: CrossingAnalyzer? = null
 ) : CrossingAnalyzer {
     
     companion object {
         private const val TAG = "CrossingGuard"
-        
-        // Intervalo de análisis durante cruce (ms)
-        private const val ANALYSIS_INTERVAL_MS = 500L
     }
     
     // Estado actual del cruce
@@ -47,9 +43,6 @@ class CrossingGuard(
     // Resultado de detección de tráfico
     private val _trafficStatus = MutableStateFlow<SafetyAnalyzer.TrafficDetectionResult?>(null)
     val trafficStatus: StateFlow<SafetyAnalyzer.TrafficDetectionResult?> = _trafficStatus.asStateFlow()
-    
-    // Job de análisis continuo
-    private var analysisJob: Job? = null
     
     /**
      * 🚦 Activa modo de asistencia de cruce
@@ -69,9 +62,7 @@ class CrossingGuard(
         
         // Activar modo hipersensible en SafetyAnalyzer
         safetyAnalyzer.enableCrossingGuardMode()
-        
-        // Iniciar análisis continuo
-        startContinuousAnalysis()
+        alignment?.startCrossingAssist()
     }
     
     /**
@@ -80,9 +71,7 @@ class CrossingGuard(
     override fun stopCrossingAssist() {
         Log.d(TAG, "🚦 Desactivando CROSSING GUARD")
         
-        analysisJob?.cancel()
-        analysisJob = null
-        
+        alignment?.stopCrossingAssist()
         safetyAnalyzer.disableCrossingGuardMode()
         
         _state.value = CrossingAnalyzer.CrossingState.COMPLETED
@@ -106,9 +95,8 @@ class CrossingGuard(
             return CrossingAnalyzer.CrossingFeedback.NoCrossingDetected
         }
         
-        // La cámara genérica no demuestra que exista un paso de cebra. Los cruces
-        // se obtienen del mapa y la alineación se calcula con brújula/GPS.
-        return CrossingAnalyzer.CrossingFeedback.NoCrossingDetected
+        // Sin analizador de franjas no se afirma nada sobre el paso de cebra.
+        return alignment?.analyzeCrossing(frame) ?: CrossingAnalyzer.CrossingFeedback.NoCrossingDetected
     }
     
     override fun isActive(): Boolean {
@@ -116,21 +104,6 @@ class CrossingGuard(
             CrossingAnalyzer.CrossingState.SEARCHING,
             CrossingAnalyzer.CrossingState.ACTIVE
         )
-    }
-    
-    /**
-     * 🔄 Análisis continuo de tráfico durante el cruce
-     * 
-     * Se ejecuta cada 500ms mientras el cruce está activo
-     */
-    private fun startContinuousAnalysis() {
-        analysisJob = scope.launch {
-            while (isActive) {
-                // El análisis real se hace cuando NavigationActivity
-                // llama a analyzeTraffic() con el frame actual
-                delay(ANALYSIS_INTERVAL_MS)
-            }
-        }
     }
     
     /**

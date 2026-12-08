@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    NavigationActivity - Navegación en Bolsillo (Pocket Mode)
-    MAPA como vista principal, Cámara secundaria (solo cuando se activa)
+    NavigationActivity - Guía, grabación y protección con cámara.
+    Arriba, lo que está pasando en texto grande; abajo, los botones. El mapa (o la
+    cámara) queda de fondo como ayuda para el acompañante y TalkBack lo salta.
 -->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -10,28 +11,26 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
+    android:background="@color/bn_background"
     tools:context=".ui.navigation.NavigationActivity">
 
-    <!-- ============================================ -->
-    <!-- CAPA 1: MAPA OSM (PRINCIPAL - VISIBLE) -->
-    <!-- ============================================ -->
+    <!-- FONDO: mapa -->
     <org.osmdroid.views.MapView
         android:id="@+id/mapView"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:importantForAccessibility="noHideDescendants"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- ============================================ -->
-    <!-- CAPA 2: CÁMARA (SECUNDARIA - OCULTA POR DEFECTO) -->
-    <!-- ============================================ -->
+    <!-- FONDO: cámara (solo en protección de obstáculos) -->
     <androidx.camera.view.PreviewView
         android:id="@+id/viewFinder"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:importantForAccessibility="no"
         android:visibility="gone"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -39,82 +38,55 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:scaleType="fillCenter" />
 
-    <!-- ============================================ -->
-    <!-- CAPA 3: OVERLAY DE DETECCIÓN -->
-    <!-- ============================================ -->
     <com.blindnav.app.ui.overlay.BoundingBoxOverlay
         android:id="@+id/boundingBoxOverlay"
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:background="@android:color/transparent"
+        android:importantForAccessibility="no"
         android:visibility="gone"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/directionCard"
-        android:layout_width="200dp"
-        android:layout_height="200dp"
-        app:cardBackgroundColor="#CC000000"
-        app:cardCornerRadius="100dp"
-        app:cardElevation="16dp"
+
+    <!-- PASO DE CEBRA: foto congelada y líneas de realidad aumentada sobre la cámara -->
+    <ImageView
+        android:id="@+id/ivCrossingSnapshot"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/bn_background"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintEnd_toEndOf="parent" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center">
+    <com.blindnav.app.ui.crossing.CrosswalkArOverlay
+        android:id="@+id/arOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-            <!-- Flecha de dirección -->
-            <TextView
-                android:id="@+id/tvDirectionArrow"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⬆️"
-                android:textSize="64sp"
-                android:rotation="0" />
-
-            <!-- Hora de reloj -->
-            <TextView
-                android:id="@+id/tvClockDirection"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="12 en punto"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <!-- Distancia -->
-            <TextView
-                android:id="@+id/tvDistanceToTarget"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="150m"
-                android:textColor="#4CAF50"
-                android:textSize="24sp"
-                android:textStyle="bold" />
-
-        </LinearLayout>
-
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- ============================================ -->
-    <!-- CAPA 4: HUD SUPERIOR (INFORMACIÓN) -->
-    <!-- ============================================ -->
+    <!-- ESTADO: qué está pasando, en texto grande -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/hudCard"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        app:cardBackgroundColor="#CC000000"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="12dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="12dp"
+        app:cardBackgroundColor="#F2000000"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/bn_outline"
+        app:strokeWidth="2dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -123,72 +95,116 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="14dp">
 
-            <!-- Estado de navegación -->
             <TextView
                 android:id="@+id/tvNavigationStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="🧭 NAVEGANDO..."
-                android:textColor="#4CAF50"
-                android:textSize="14sp"
-                android:gravity="center" />
+                android:text="Preparando la guía…"
+                android:textColor="@color/bn_ok"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
-            <!-- Destino -->
             <TextView
                 android:id="@+id/tvDestinationName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="→ Farmacia"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
+                android:layout_marginTop="2dp"
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/bn_text"
+                android:textSize="24sp"
                 android:textStyle="bold"
-                android:gravity="center"
-                android:maxLines="1"
-                android:ellipsize="end" />
+                tools:targetApi="p"
+                tools:text="Hacia la farmacia" />
 
-            <!-- Próximo checkpoint -->
             <TextView
                 android:id="@+id/tvNextCheckpoint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Próximo: Paso de cebra en 50m"
-                android:textColor="#AAAAAA"
-                android:textSize="14sp"
-                android:gravity="center" />
-                
-            <!-- Instrucción actual (texto gigante) -->
+                android:layout_marginTop="6dp"
+                android:textColor="@color/bn_text_secondary"
+                android:textSize="18sp"
+                tools:text="Próximo: paso de cebra" />
+
             <TextView
                 android:id="@+id/tvCurrentInstruction"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="En 20m: Gira a la DERECHA"
-                android:textColor="#FFEB3B"
-                android:textSize="22sp"
+                android:layout_marginTop="10dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
+                android:textColor="@color/bn_accent"
+                android:textSize="26sp"
                 android:textStyle="bold"
-                android:gravity="center"
-                android:visibility="gone" />
-
+                android:visibility="gone"
+                tools:text="Gira a la derecha" />
         </LinearLayout>
-
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- ============================================ -->
-    <!-- ALERTA DE PELIGRO -->
-    <!-- ============================================ -->
+    <!-- BARRA DEL PASO DE CEBRA: qué ve la cámara y botón de foto -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/crossingBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#F2000000"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/bn_accent"
+        app:strokeWidth="2dp"
+        app:layout_constraintTop_toBottomOf="@id/hudCard"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/tvCrossingStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:paddingHorizontal="8dp"
+                android:text="Buscando el paso de cebra…"
+                android:textColor="@color/bn_text"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCrossingPhoto"
+                style="@style/Widget.BlindNav.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="64dp"
+                android:text="Foto"
+                app:icon="@drawable/ic_bn_camera" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- AVISO DE PELIGRO -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/hazardCard"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginTop="8dp"
         android:visibility="gone"
-        app:cardBackgroundColor="#E6D32F2F"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="20dp"
+        app:cardBackgroundColor="@color/bn_danger"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/bn_text"
+        app:strokeWidth="3dp"
         app:layout_constraintTop_toBottomOf="@id/hudCard"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
@@ -197,227 +213,275 @@
             android:id="@+id/tvHazardWarning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp"
-            android:text="⚠️ ¡OBSTÁCULO DETECTADO!"
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:gravity="center" />
-
+            android:gravity="center"
+            android:padding="18dp"
+            android:text="Obstáculo detectado"
+            android:textColor="@color/bn_text"
+            android:textSize="24sp"
+            android:textStyle="bold" />
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- ============================================ -->
-    <!-- PANEL DE GRABACIÓN (Solo en modo creador) -->
-    <!-- ============================================ -->
+    <!-- DIRECCIÓN: flecha y distancia -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/directionCard"
+        android:layout_width="184dp"
+        android:layout_height="184dp"
+        android:importantForAccessibility="noHideDescendants"
+        app:cardBackgroundColor="#F2000000"
+        app:cardCornerRadius="92dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/bn_accent"
+        app:strokeWidth="3dp"
+        app:layout_constraintTop_toBottomOf="@id/hudCard"
+        app:layout_constraintBottom_toTopOf="@id/bottomControls"
+        app:layout_constraintVertical_bias="0.22"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/tvDirectionArrow"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_bn_arrow"
+                app:tint="@color/bn_accent" />
+
+            <TextView
+                android:id="@+id/tvClockDirection"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/bn_text"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                tools:text="12 en punto" />
+
+            <TextView
+                android:id="@+id/tvDistanceToTarget"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/bn_accent"
+                android:textSize="26sp"
+                android:textStyle="bold"
+                tools:text="150 m" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- PANEL DE GRABACIÓN -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/recordingPanel"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_margin="16dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginVertical="8dp"
         android:visibility="gone"
-        app:cardBackgroundColor="#EE212121"
-        app:cardCornerRadius="16dp"
+        app:cardBackgroundColor="#F2000000"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/bn_outline"
+        app:strokeWidth="2dp"
         app:layout_constraintTop_toBottomOf="@id/hudCard"
         app:layout_constraintBottom_toTopOf="@id/bottomControls"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
+
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:fillViewport="true">
+
             <LinearLayout
                 android:id="@+id/recordingActions"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:padding="14dp">
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:accessibilityHeading="true"
                     android:text="Marca dónde empieza y acaba cada tramo"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp" />
+                    android:textAppearance="@style/TextAppearance.BlindNav.Section"
+                    tools:targetApi="p" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFinishManeuver"
+                    style="@style/Widget.BlindNav.Button.Success"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="64dp"
-                    android:text="ACABA AQUÍ"
-                    android:visibility="gone"
-                    app:backgroundTint="#2E7D32" />
+                    android:minHeight="88dp"
+                    android:text="Acaba aquí"
+                    android:textSize="22sp"
+                    android:visibility="gone" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCancelManeuver"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="CANCELAR ESTE TRAMO"
+                    android:text="Cancelar este tramo"
                     android:visibility="gone" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCrossing"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="64dp"
-                    android:text="PASO DE CEBRA: EMPIEZA AQUÍ"
-                    app:backgroundTint="#1565C0" />
+                    android:text="Paso de cebra: empieza aquí" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnStraight"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="64dp"
-                    android:text="RECTO: EMPIEZA AQUÍ"
-                    app:backgroundTint="#1565C0" />
+                    android:text="Tramo recto: empieza aquí" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTurn"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="64dp"
-                    android:text="GIRO A LA IZQUIERDA: EMPIEZA AQUÍ"
-                    app:backgroundTint="#7B1FA2" />
+                    android:text="Giro a la izquierda: empieza aquí" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTurnRight"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="64dp"
-                    android:text="GIRO A LA DERECHA: EMPIEZA AQUÍ"
-                    app:backgroundTint="#7B1FA2" />
+                    android:text="Giro a la derecha: empieza aquí" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnObstacle"
+                    style="@style/Widget.BlindNav.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="DICTAR OBSTÁCULO (OPCIONAL)" />
+                    android:text="Dictar obstáculo" />
             </LinearLayout>
         </ScrollView>
     </com.google.android.material.card.MaterialCardView>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnDescribeObstacle"
+        style="@style/Widget.BlindNav.Button.Primary"
         android:layout_width="0dp"
-        android:layout_height="64dp"
-        android:layout_marginHorizontal="24dp"
-        android:layout_marginBottom="10dp"
-        android:text="¿QUÉ HAY DELANTE?"
-        android:textColor="#FFFFFF"
-        android:textSize="17sp"
-        android:textStyle="bold"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="6dp"
+        android:minHeight="88dp"
+        android:text="¿Qué hay delante?"
+        android:textSize="22sp"
         android:visibility="gone"
-        app:backgroundTint="#1565C0"
-        app:cornerRadius="16dp"
         app:layout_constraintBottom_toTopOf="@id/bottomControls"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- ============================================ -->
-    <!-- CONTROLES INFERIORES -->
-    <!-- ============================================ -->
+    <!-- CONTROLES INFERIORES: interruptores arriba y Detener a todo lo ancho -->
     <LinearLayout
         android:id="@+id/bottomControls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="12dp"
+        android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <!-- Botón Detener -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnStop"
-            style="@style/Widget.MaterialComponents.Button"
-            android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
-            android:text="⏹ DETENER"
-            android:textColor="#FFFFFF"
-            android:textSize="16sp"
-            app:backgroundTint="#C62828"
-            app:cornerRadius="16dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-        <!-- Switch Sonar -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:layout_marginStart="12dp"
-            app:cardBackgroundColor="#333333"
-            app:cardCornerRadius="12dp">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🔊"
-                    android:textSize="20sp" />
+            <!-- Sonar: pitidos de proximidad -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="3dp"
+                app:cardBackgroundColor="@color/bn_surface"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/bn_outline"
+                app:strokeWidth="2dp">
 
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchSonar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:checked="true"
-                    app:thumbTint="#4CAF50"
-                    app:trackTint="#666666" />
+                    android:paddingHorizontal="18dp"
+                    android:text="Sonar"
+                    android:textColor="@color/bn_text"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+            </com.google.android.material.card.MaterialCardView>
 
-            </LinearLayout>
+            <!-- Cámara (solo visible en protección de obstáculos) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="3dp"
+                app:cardBackgroundColor="@color/bn_surface"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/bn_outline"
+                app:strokeWidth="2dp">
 
-        </com.google.android.material.card.MaterialCardView>
-        
-        <!-- Switch Cámara -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="wrap_content"
-            android:layout_height="56dp"
-            android:layout_marginStart="12dp"
-            app:cardBackgroundColor="#333333"
-            app:cardCornerRadius="12dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
 
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:gravity="center_vertical">
+                    <TextView
+                        android:id="@+id/tvCameraIcon"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:importantForAccessibility="no" />
 
-                <TextView
-                    android:id="@+id/tvCameraIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="👁️"
-                    android:textSize="20sp" />
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchCamera"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:checked="false"
+                        android:paddingHorizontal="18dp"
+                        android:text="Cámara"
+                        android:textColor="@color/bn_text"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-                <com.google.android.material.switchmaterial.SwitchMaterial
-                    android:id="@+id/switchCamera"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:checked="false"
-                    app:thumbTint="#4CAF50"
-                    app:trackTint="#666666" />
-
-            </LinearLayout>
-
-        </com.google.android.material.card.MaterialCardView>
-
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStop"
+            style="@style/Widget.BlindNav.Button.Danger"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="80dp"
+            android:text="Detener"
+            android:textSize="22sp"
+            app:icon="@drawable/ic_bn_stop" />
     </LinearLayout>
-    
-    <!-- ============================================ -->
-    <!-- FAB: ACTIVAR CÁMARA (ESCANEO TEMPORAL) -->
-    <!-- ============================================ -->
+
+    <!-- Sin uso: se mantiene oculto por compatibilidad con el código -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fabCamera"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_margin="24dp"
-        android:contentDescription="Activar cámara para escaneo"
+        android:contentDescription="Activar cámara"
+        android:visibility="gone"
         app:srcCompat="@android:drawable/ic_menu_camera"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/bottomControls"
-        app:backgroundTint="#2196F3"
-        app:tint="@android:color/white"
-        app:fabSize="normal" />
+        app:layout_constraintBottom_toTopOf="@id/bottomControls" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -6,6 +6,10 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.** { *; }
 
+# TensorFlow Lite (el delegado de GPU se carga por reflexión)
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
+
 # Keep ARCore classes
 -keep class com.google.ar.** { *; }
 

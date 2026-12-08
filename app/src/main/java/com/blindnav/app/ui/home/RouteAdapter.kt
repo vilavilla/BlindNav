@@ -13,7 +13,8 @@ import com.blindnav.app.databinding.ItemRouteBinding
  */
 class RouteAdapter(
     private val onRouteClick: (Route) -> Unit,
-    private val onDeleteClick: (Route) -> Unit
+    private val onDeleteClick: (Route) -> Unit,
+    private val onShareClick: (Route) -> Unit = {}
 ) : ListAdapter<Route, RouteAdapter.RouteViewHolder>(RouteDiffCallback()) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RouteViewHolder {
@@ -46,7 +47,13 @@ class RouteAdapter(
             }
             
             // Placeholder para eventos
-            binding.tvRouteEvents.text = "Toca para ver y navegar"
+            binding.tvRouteEvents.text = "Toca para abrirla"
+            // TalkBack: cada botón dice sobre qué ruta actúa.
+            binding.root.contentDescription = "Ruta ${route.name}. ${binding.tvRouteDistance.text}"
+            binding.btnLoadRoute.contentDescription = "Abrir la ruta ${route.name}"
+            binding.btnDeleteRoute.contentDescription = "Eliminar la ruta ${route.name}"
+            binding.btnShareRoute.contentDescription = "Compartir la ruta ${route.name}"
+            binding.btnShareRoute.setOnClickListener { onShareClick(route) }
             
             // Click en toda la tarjeta
             binding.root.setOnClickListener {

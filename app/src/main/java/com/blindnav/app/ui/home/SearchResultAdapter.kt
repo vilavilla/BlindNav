@@ -19,7 +19,7 @@ class SearchResultAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
-            .inflate(android.R.layout.simple_list_item_2, parent, false)
+            .inflate(R.layout.item_search_result, parent, false)
         return ViewHolder(view, onResultClick)
     }
 
@@ -32,20 +32,17 @@ class SearchResultAdapter(
         private val onResultClick: (NominatimGeocoder.SearchResult) -> Unit
     ) : RecyclerView.ViewHolder(itemView) {
 
-        private val text1: TextView = itemView.findViewById(android.R.id.text1)
-        private val text2: TextView = itemView.findViewById(android.R.id.text2)
+        private val text1: TextView = itemView.findViewById(R.id.tvResultName)
+        private val text2: TextView = itemView.findViewById(R.id.tvResultAddress)
 
         fun bind(result: NominatimGeocoder.SearchResult) {
             // Título: nombre principal del lugar
             val parts = result.displayName.split(",")
             text1.text = parts.firstOrNull() ?: result.displayName
-            text1.textSize = 16f
-            text1.setTextColor(0xFFFFFFFF.toInt())
 
             // Subtítulo: dirección completa
             text2.text = result.displayName
-            text2.textSize = 12f
-            text2.setTextColor(0xFFAAAAAA.toInt())
+            itemView.contentDescription = "Ir a ${result.displayName}"
 
             itemView.setOnClickListener {
                 onResultClick(result)

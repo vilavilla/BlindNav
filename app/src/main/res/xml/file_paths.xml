@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Solo los zip de sesiones exportadas, nunca el resto del almacenamiento privado. -->
+    <cache-path name="exports" path="exports/" />
+</paths>

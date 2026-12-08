@@ -30,7 +30,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 sealed class NavigationEvent {
-    data object RerouteRequested : NavigationEvent()
+    /** Fuera de la ruta: a [distanceMeters] de la línea, que queda [direction] ("a tu derecha"...). */
+    data class RerouteRequested(val distanceMeters: Double = 0.0, val direction: String? = null) : NavigationEvent()
 }
 
 data class GuidedNavigationState(
@@ -98,9 +99,24 @@ class GuidedNavigationManager(
     private var crossingCheckpointLocation: Location? = null
     private var lastCrossingCorrectionMs = 0L
 
-    private var offRouteStartMs: Long? = null
-    private var rerouteEventSent = false
+    private val offRoute = OffRouteDetector()
+    private var turnMonitor: TurnMonitor? = null
+    private var turnMonitorIndex = -1
     private var recordedPlayer: RecordedRoutePlayer? = null
+
+    /** Caja negra: recibe la ruta y cada paso de la guía para poder reproducirlos después. */
+    var sessionLog: com.blindnav.app.domain.logging.SessionLogSink? = null
+
+    /** Pasos contados por el acelerómetro (acumulado). */
+    var stepCount: () -> Int = { 0 }
+    /** Largo del paso guardado y dónde guardar el que se calibre. */
+    var strideMeters: Float = RouteLocalizer.DEFAULT_STRIDE_M
+    var onStrideCalibrated: ((Float) -> Unit)? = null
+    private var localizer: RouteLocalizer? = null
+    private var lastStepCount = 0
+
+    /** True mientras la cámara alinea a la persona en un paso de cebra. */
+    var externalCrossingGuidance: () -> Boolean = { false }
 
     fun startNavigation(
         checkpointList: List<Checkpoint>,
@@ -113,8 +129,15 @@ class GuidedNavigationManager(
         }
 
         checkpoints = checkpointList.sortedBy { it.orderIndex }
+        val recordedLocations = checkpoints.map { GeoCoordinate(it.latitude, it.longitude) }
         recordedPlayer = if (recordedInstructions.isEmpty()) null else RecordedRoutePlayer(
-            checkpoints.map { GeoCoordinate(it.latitude, it.longitude) }, recordedInstructions, geometry)
+            recordedLocations, recordedInstructions, geometry)
+        localizer = if (recordedPlayer != null && geometry.size >= 2) RouteLocalizer(geometry, strideMeters) else null
+        lastStepCount = stepCount()
+        if (recordedPlayer != null) {
+            sessionLog?.log(com.blindnav.app.domain.logging.SessionRecords.route(
+                System.currentTimeMillis(), recordedLocations, recordedInstructions, geometry))
+        }
         routeGeometry = geometry.ifEmpty {
             checkpoints.map { GeoCoordinate(it.latitude, it.longitude) }
         }
@@ -130,8 +153,9 @@ class GuidedNavigationManager(
         crossingEnteredTime = 0L
         crossingCheckpointLocation = null
         lastCrossingCorrectionMs = 0L
-        offRouteStartMs = null
-        rerouteEventSent = false
+        offRoute.reset()
+        turnMonitor = null
+        turnMonitorIndex = -1
 
         locationSensorManager.startTracking()
 
@@ -152,7 +176,7 @@ class GuidedNavigationManager(
         }
 
         startNavigationLoop()
-        audioManager.speakNavigation("Navegación iniciada.")
+        // El aviso de inicio lo da la pantalla (con la distancia); aquí se repetía.
     }
 
     fun stopNavigation() {
@@ -231,7 +255,7 @@ class GuidedNavigationManager(
             routeProgressMeters = projection?.progressMeters
         )
 
-        handleRerouteDetection(projection)
+        handleRerouteDetection(projection, userOrientation)
 
         val checkpointProgress = checkpointProgressMeters.getOrElse(currentCheckpointIndex) { 0.0 }
         val reachedOrPassed = NavigationProgressPolicy.shouldAdvanceCheckpoint(
@@ -251,8 +275,45 @@ class GuidedNavigationManager(
             projection != null && projection.distanceToRouteMeters <= REROUTE_THRESHOLD_METERS &&
             projection.progressMeters >= checkpointProgress + 25.0
 
+        // Giros: control estricto con la brújula; el giro solo cuenta cuando se ha hecho.
+        val turnSide = RecordedInstructionParser.turnSide(checkpoint.description)
+        if (checkpoint.type == CheckpointType.TURN && (turnSide != null || routeGeometry.size >= 2)) {
+            if (turnMonitorIndex != currentCheckpointIndex) {
+                val exit = RouteGeometry.bearingAtProgress(routeGeometry, checkpointProgress + 8.0)
+                turnMonitor = exit?.let { TurnMonitor(it, turnSide) }
+                turnMonitorIndex = currentCheckpointIndex
+            }
+            turnMonitor?.let { monitor ->
+                val update = monitor.update(direction.distanceMeters,
+                    NavigationProgressPolicy.arrivalThresholdMeters(userOrientation.accuracy),
+                    userOrientation.bearing, locationSensorManager.isHeadingReliable(), System.currentTimeMillis())
+                update.message?.let { lastGuidanceMs = System.currentTimeMillis() }
+                if (update.message == null && monitor.phase == TurnMonitor.Phase.APPROACHING) {
+                    maybeHeartbeat(direction.distanceMeters, true)
+                }
+                update.message?.let { text ->
+                    val street = InstructionText.simplifyStreet(checkpoint.description)
+                        .substringAfter(" por ", "").trim()
+                    audioManager.speakNavigation(
+                        if (monitor.phase == TurnMonitor.Phase.TURNING && text.endsWith("ahora.") && street.isNotBlank())
+                            "${text.removeSuffix(".")}, hacia $street." else text)
+                    if (monitor.phase != TurnMonitor.Phase.APPROACHING) vibrate(if (update.completed) 200L else 80L)
+                }
+                _state.update { it.copy(recordedHeadingError = update.headingError
+                    ?.takeIf { monitor.phase == TurnMonitor.Phase.TURNING }) }
+                val passedFar = projection != null && projection.distanceToRouteMeters <= 12.0 &&
+                    projection.progressMeters >= checkpointProgress + 20.0
+                if (update.completed || passedFar) {
+                    turnMonitor = null
+                    handleCheckpointArrival(checkpoint)
+                }
+                return
+            }
+        }
+
         // Speak the current manoeuvre before advancing; never announce the next one as "now".
         maybeSpeakInstruction(checkpoint, direction.distanceMeters)
+        maybeHeartbeat(direction.distanceMeters, true)
         if ((!isCrossing && reachedOrPassed) || crossingCanComplete || crossingWasClearlyPassed) {
             handleCheckpointArrival(checkpoint)
             return
@@ -262,9 +323,36 @@ class GuidedNavigationManager(
 
     private suspend fun updateRecordedNavigation(player: RecordedRoutePlayer) {
         val orientation = locationSensorManager.getCurrentOrientation()
-        val result = player.update(GeoCoordinate(orientation.latitude, orientation.longitude),
-            orientation.bearing, orientation.accuracy, orientation.timestamp, System.currentTimeMillis(),
-            locationSensorManager.isHeadingReliable(), audioManager.isVoiceBusy())
+        val position = GeoCoordinate(orientation.latitude, orientation.longitude)
+        val now = System.currentTimeMillis()
+        val headingReliable = locationSensorManager.isHeadingReliable()
+        val voiceBusy = audioManager.isVoiceBusy()
+        val cameraLeads = externalCrossingGuidance()
+        // Dónde está sobre la ruta: pasos desde la última vez + GPS (como un robot con su mapa).
+        val loc = localizer
+        val steps = stepCount()
+        if (loc != null) {
+            val newSteps = (steps - lastStepCount).coerceIn(0, 20)
+            lastStepCount = steps
+            loc.onSteps(newSteps, orientation.bearing, headingReliable)
+            if (now - orientation.timestamp in 0..5_000L) loc.onGps(position, orientation.accuracy, orientation.timestamp)
+            if (kotlin.math.abs(loc.strideMeters - strideMeters) > 0.02) {
+                strideMeters = loc.strideMeters.toFloat()
+                onStrideCalibrated?.invoke(strideMeters)
+            }
+        }
+        val routeProgress = loc?.takeIf { it.isReliable }?.progressMeters
+        val result = player.update(position, orientation.bearing, orientation.accuracy, orientation.timestamp,
+            now, headingReliable, voiceBusy, cameraLeads, routeProgress)
+        sessionLog?.let { log ->
+            log.log(com.blindnav.app.domain.logging.SessionRecords.nav(now, position, orientation.bearing,
+                orientation.accuracy, orientation.timestamp, headingReliable, voiceBusy, cameraLeads, result,
+                routeProgress, loc?.sigmaMeters, steps))
+            if (!result.reliable && result.message != null) {
+                log.log(com.blindnav.app.domain.logging.SessionRecords.event(now, "unreliable",
+                    "gpsAcc=${orientation.accuracy} headingOk=$headingReliable"))
+            }
+        }
         if (!result.reliable && result.message != null) audioManager.clearGuidance()
         result.message?.let { audioManager.speakNavigation(it) }
         val checkpoint = checkpoints.getOrNull(result.index)
@@ -273,6 +361,8 @@ class GuidedNavigationManager(
                 locationReliable = result.reliable, gpsAccuracyMeters = orientation.accuracy,
                 recordedInstruction = result.message ?: it.recordedInstruction,
                 recordedHeadingError = result.headingError,
+                isInCrossingMode = result.inCrossing,
+                crossingTargetBearing = result.crossingBearing,
                 lastDirection = checkpoint?.let { target -> tacticalEngine.calculateDirection(
                     orientation.bearing, orientation.toLocation(), target.toLocation()) },
                 hasArrived = result.arrived, isActive = !result.arrived)
@@ -284,7 +374,7 @@ class GuidedNavigationManager(
             return
         }
         if (result.reliable) handleRerouteDetection(RouteGeometry.project(
-            GeoCoordinate(orientation.latitude, orientation.longitude), routeGeometry))
+            GeoCoordinate(orientation.latitude, orientation.longitude), routeGeometry), orientation)
     }
 
     fun repeatInstruction() {
@@ -364,27 +454,17 @@ class GuidedNavigationManager(
         }
     }
 
-    private suspend fun handleRerouteDetection(projection: RouteProjection?) {
-        val crossTrackError = projection?.distanceToRouteMeters ?: Double.MAX_VALUE
-        val now = System.currentTimeMillis()
-
-        if (crossTrackError > REROUTE_THRESHOLD_METERS) {
-            if (offRouteStartMs == null) {
-                offRouteStartMs = now
-            }
-
-            val offRouteDuration = now - (offRouteStartMs ?: now)
-            if (offRouteDuration >= REROUTE_HOLD_MS && !rerouteEventSent) {
-                rerouteEventSent = true
-                _state.update { it.copy(isReroutingNeeded = true) }
-                _events.tryEmit(NavigationEvent.RerouteRequested)
-            }
-        } else {
-            offRouteStartMs = null
-            rerouteEventSent = false
-            if (_state.value.isReroutingNeeded) {
-                _state.update { it.copy(isReroutingNeeded = false) }
-            }
+    private fun handleRerouteDetection(projection: RouteProjection?, orientation: UserOrientation) {
+        val confirmed = offRoute.update(projection?.distanceToRouteMeters, orientation.accuracy,
+            System.currentTimeMillis())
+        if (confirmed && projection != null) {
+            val position = GeoCoordinate(orientation.latitude, orientation.longitude)
+            val toRoute = RouteGeometry.bearingDegrees(position, GeoCoordinate(projection.latitude, projection.longitude))
+            val side = Relative.side(RouteGeometry.signedHeadingError(orientation.bearing, toRoute))
+            _state.update { it.copy(isReroutingNeeded = true) }
+            _events.tryEmit(NavigationEvent.RerouteRequested(projection.distanceToRouteMeters, side))
+        } else if (!offRoute.isOffRoute && _state.value.isReroutingNeeded) {
+            _state.update { it.copy(isReroutingNeeded = false) }
         }
     }
 
@@ -435,6 +515,29 @@ class GuidedNavigationManager(
         locationSensorManager.stopTracking()
     }
 
+    private val recentGuidance = HashMap<String, Long>()
+    private var lastGuidanceMs = 0L
+
+    /** Indicación de ruta sin repetir la misma frase en un minuto (el 5/12 se oyó 3 veces). */
+    private fun speakGuide(text: String) {
+        val now = System.currentTimeMillis()
+        val key = text.substringAfter(": ").lowercase()
+        if (now - (recentGuidance[key] ?: Long.MIN_VALUE / 2) < 60_000L) return
+        recentGuidance[key] = now
+        lastGuidanceMs = now
+        audioManager.speakNavigation(text)
+    }
+
+    /** En un tramo largo sin indicaciones, cada 30 s confirma que va bien (el 5/12 hubo 3 min de silencio). */
+    private fun maybeHeartbeat(distanceMeters: Float, locationReliable: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!locationReliable || distanceMeters <= 25f || audioManager.isVoiceBusy()) return
+        if (lastGuidanceMs == 0L) lastGuidanceMs = now
+        if (now - lastGuidanceMs < 30_000L) return
+        lastGuidanceMs = now
+        audioManager.speakNavigation("Sigue recto. Próxima indicación en ${distanceMeters.toInt()} metros.")
+    }
+
     private fun maybeSpeakInstruction(checkpoint: Checkpoint, distanceMeters: Float) {
         if (
             distanceMeters <= VOICE_PRE_WARNING_METERS &&
@@ -443,14 +546,14 @@ class GuidedNavigationManager(
             lastSpokenCheckpointIndex != currentCheckpointIndex
         ) {
             val preWarning = sanitizeInstruction(buildPedestrianInstruction(checkpoint, distanceMeters.toInt()), checkpoint.type)
-            audioManager.speakNavigation("En ${distanceMeters.toInt()} metros: $preWarning")
+            speakGuide("En ${distanceMeters.toInt()} metros: $preWarning")
             hasGivenPreWarning = true
             return
         }
 
         if (distanceMeters <= VOICE_INSTRUCTION_METERS && lastSpokenCheckpointIndex != currentCheckpointIndex) {
             val instruction = sanitizeInstruction(buildPedestrianInstruction(checkpoint, 0), checkpoint.type)
-            audioManager.speakNavigation(instruction)
+            speakGuide(instruction)
             lastSpokenCheckpointIndex = currentCheckpointIndex
         }
     }
@@ -495,81 +598,7 @@ class GuidedNavigationManager(
         // ============================================================
         // 1. Reemplazos directos ordenados de más específico a más genérico
         // ============================================================
-        val replacements = listOf(
-            // --- INGLÉS (OSRM) ---
-            "You have reached your destination" to "Has llegado a tu destino",
-            "You have reached" to "Has llegado",
-            "You have arrived" to "Has llegado a tu destino",
-            "Arrive at your destination" to "Has llegado a tu destino",
-            "Arrive at" to "Has llegado a",
-            "Head north" to "Dirigígete hacia el norte",
-            "Head south" to "Dirigígete hacia el sur",
-            "Head east" to "Dirigígete hacia el este",
-            "Head west" to "Dirigígete hacia el oeste",
-            "Head northeast" to "Dirigígete hacia el noreste",
-            "Head northwest" to "Dirigígete hacia el noroeste",
-            "Head southeast" to "Dirigígete hacia el sureste",
-            "Head southwest" to "Dirigígete hacia el suroeste",
-            "Turn sharp left" to "Gira bruscamente a la izquierda",
-            "Turn sharp right" to "Gira bruscamente a la derecha",
-            "Turn slight left" to "Gira levemente a la izquierda",
-            "Turn slight right" to "Gira levemente a la derecha",
-            "Turn left" to "Gira a la izquierda",
-            "Turn right" to "Gira a la derecha",
-            "Keep left" to "Mantén la izquierda",
-            "Keep right" to "Mantén la derecha",
-            "Continue straight" to "Continúa recto",
-            "Go straight" to "Continúa recto",
-            "Continue" to "Continúa",
-            "Merge" to "Incórpora",
-            "Take the exit" to "Toma la salida",
-            "Exit" to "Salida",
-            "Destination" to "Destino",
-            "Roundabout" to "Rotonda",
-            "U-turn" to "Media vuelta",
-            "Uturn" to "Media vuelta",
-            "Depart" to "Sal",
-            "Waypoint" to "Punto intermedio",
-            "via" to "por",
-            "in" to "en",
-            "meters" to "metros",
-            "feet" to "metros",
-
-            // --- ITALIANO (OSRM en Roma) ---
-            "Sei arrivato a destinazione" to "Has llegado a tu destino",
-            "Sei arrivato" to "Has llegado",
-            "Svolta a sinistra" to "Gira a la izquierda",
-            "Svolta a destra" to "Gira a la derecha",
-            "Gira a sinistra" to "Gira a la izquierda",
-            "Gira a destra" to "Gira a la derecha",
-            "Tieni la sinistra" to "Mantén la izquierda",
-            "Tieni la destra" to "Mantén la derecha",
-            "Prosegui dritto" to "Continúa recto",
-            "Continua dritto" to "Continúa recto",
-            "Proseguire" to "Continúa",
-            "Continua" to "Continúa",
-            "Rotonda" to "Rotonda",
-            "Dirigersi" to "Dirigígete",
-            "Destinazione" to "Destino",
-            "Uscita" to "Salida",
-            "Inversione" to "Media vuelta",
-
-            // --- FRANCÉS ---
-            "Vous êtes arrivé" to "Has llegado a tu destino",
-            "Tournez à gauche" to "Gira a la izquierda",
-            "Tournez à droite" to "Gira a la derecha",
-            "Continuez tout droit" to "Continúa recto",
-            "Continuez" to "Continúa",
-            "Rond-point" to "Rotonda",
-            "Destination" to "Destino",
-            "Sortie" to "Salida",
-            "Demi-tour" to "Media vuelta"
-        )
-
-        replacements.forEach { (from, to) ->
-            sanitized = sanitized.replace(from, to, ignoreCase = true)
-        }
-
+        sanitized = InstructionText.translate(InstructionText.simplifyStreet(sanitized))
         sanitized = sanitized
             .replace("\\s+".toRegex(), " ")
             .trim()

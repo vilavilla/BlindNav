@@ -1,0 +1,172 @@
+{"t":"session","ms":1700000000000,"v":1,"mode":"navigation","device":"sintetico","app":"1.0"}
+{"t":"route","ms":1700000000000,"locations":[[41.4,2.17],[41.4003,2.17],[41.4003,2.1702],[41.4003,2.17028],[41.4003,2.1705]],"geometry":[[41.4,2.17],[41.4003,2.17],[41.4003,2.1702],[41.4003,2.17028],[41.4003,2.1705]],"instructions":[{"i":1,"text":"Ahora gira a la derecha, dejando el banco a tu izquierda.","brg":90.0,"turn":true,"cross":false,"prog":null,"rad":null,"end":false},{"i":2,"text":"Paso de cebra. Comprueba si es seguro cruzar. Mantén el rumbo grabado hasta el final marcado.","brg":90.0,"turn":false,"cross":true,"prog":null,"rad":null,"end":false},{"i":3,"text":"Fin del paso de cebra grabado.","brg":null,"turn":false,"cross":false,"prog":null,"rad":2.2,"end":true}]}
+{"t":"gps","ms":1700000001000,"fix":1700000001000,"lat":41.4,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000001000,"lat":41.4,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000001000,"hok":true,"busy":false,"ext":false,"idx":0,"msg":"Inicio de ruta a unos 0 metros.","rel":true,"arr":false}
+{"t":"say","ms":1700000001000,"text":"Inicio de ruta a unos 0 metros.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000002000,"fix":1700000002000,"lat":41.4,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000002000,"lat":41.4,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000002000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":"Inicio de la ruta grabada.","rel":true,"arr":false}
+{"t":"say","ms":1700000002000,"text":"Inicio de la ruta grabada.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000003000,"fix":1700000003000,"lat":41.4,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000003000,"lat":41.4,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000003000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000004000,"fix":1700000004000,"lat":41.400012499999995,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000004000,"lat":41.400012499999995,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000004000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000005000,"fix":1700000005000,"lat":41.400025,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000005000,"lat":41.400025,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000005000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000006000,"fix":1700000006000,"lat":41.400037499999996,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000006000,"lat":41.400037499999996,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000006000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000007000,"fix":1700000007000,"lat":41.40005,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000007000,"lat":41.40005,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000007000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000008000,"fix":1700000008000,"lat":41.4000625,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000008000,"lat":41.4000625,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000008000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000009000,"fix":1700000009000,"lat":41.400075,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000009000,"lat":41.400075,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000009000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000010000,"fix":1700000010000,"lat":41.4000875,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000010000,"lat":41.4000875,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000010000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000011000,"fix":1700000011000,"lat":41.4001,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000011000,"lat":41.4001,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000011000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000012000,"fix":1700000012000,"lat":41.4001125,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000012000,"lat":41.4001125,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000012000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000013000,"fix":1700000013000,"lat":41.400125,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000013000,"lat":41.400125,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000013000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000014000,"fix":1700000014000,"lat":41.4001375,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000014000,"lat":41.4001375,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000014000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":"Giro a unos 18 metros.","rel":true,"arr":false}
+{"t":"say","ms":1700000014000,"text":"Giro a unos 18 metros.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000015000,"fix":1700000015000,"lat":41.40015,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000015000,"lat":41.40015,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000015000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000016000,"fix":1700000016000,"lat":41.4001625,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000016000,"lat":41.4001625,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000016000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000017000,"fix":1700000017000,"lat":41.400175,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000017000,"lat":41.400175,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000017000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000018000,"fix":1700000018000,"lat":41.4001875,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000018000,"lat":41.4001875,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000018000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000019000,"fix":1700000019000,"lat":41.4002,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000019000,"lat":41.4002,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000019000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000020000,"fix":1700000020000,"lat":41.4002125,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000020000,"lat":41.4002125,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000020000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000021000,"fix":1700000021000,"lat":41.400225,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000021000,"lat":41.400225,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000021000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000022000,"fix":1700000022000,"lat":41.4002375,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000022000,"lat":41.4002375,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000022000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000023000,"fix":1700000023000,"lat":41.40025,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000023000,"lat":41.40025,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000023000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000024000,"fix":1700000024000,"lat":41.400262500000004,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000024000,"lat":41.400262500000004,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000024000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000025000,"fix":1700000025000,"lat":41.400275,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000025000,"lat":41.400275,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000025000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":"Ahora gira a la derecha, dejando el banco a tu izquierda.","rel":true,"arr":false}
+{"t":"say","ms":1700000025000,"text":"Ahora gira a la derecha, dejando el banco a tu izquierda.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000026000,"fix":1700000026000,"lat":41.400287500000005,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000026000,"lat":41.400287500000005,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000026000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000027000,"fix":1700000027000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000027000,"lat":41.4003,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000027000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000028000,"fix":1700000028000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000028000,"lat":41.4003,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000028000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000029000,"fix":1700000029000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000029000,"lat":41.4003,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000029000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000030000,"fix":1700000030000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":0.0,"prov":"fused"}
+{"t":"nav","ms":1700000030000,"lat":41.4003,"lon":2.17,"hdg":0.0,"acc":5.0,"fix":1700000030000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":"Gira a la derecha unos 90 grados más.","rel":true,"arr":false}
+{"t":"say","ms":1700000030000,"text":"Gira a la derecha unos 90 grados más.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000031000,"fix":1700000031000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":30.0,"prov":"fused"}
+{"t":"nav","ms":1700000031000,"lat":41.4003,"lon":2.17,"hdg":30.0,"acc":5.0,"fix":1700000031000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000032000,"fix":1700000032000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":60.0,"prov":"fused"}
+{"t":"nav","ms":1700000032000,"lat":41.4003,"lon":2.17,"hdg":60.0,"acc":5.0,"fix":1700000032000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000033000,"fix":1700000033000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":88.0,"prov":"fused"}
+{"t":"nav","ms":1700000033000,"lat":41.4003,"lon":2.17,"hdg":88.0,"acc":5.0,"fix":1700000033000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000034000,"fix":1700000034000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000034000,"lat":41.4003,"lon":2.17,"hdg":90.0,"acc":5.0,"fix":1700000034000,"hok":true,"busy":false,"ext":false,"idx":1,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000035000,"fix":1700000035000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":91.0,"prov":"fused"}
+{"t":"nav","ms":1700000035000,"lat":41.4003,"lon":2.17,"hdg":91.0,"acc":5.0,"fix":1700000035000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":"Giro completado. Mantén este rumbo.","rel":true,"arr":false}
+{"t":"say","ms":1700000035000,"text":"Giro completado. Mantén este rumbo.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000036000,"fix":1700000036000,"lat":41.4003,"lon":2.17,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000036000,"lat":41.4003,"lon":2.17,"hdg":90.0,"acc":5.0,"fix":1700000036000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000037000,"fix":1700000037000,"lat":41.4003,"lon":2.1700166666666667,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000037000,"lat":41.4003,"lon":2.1700166666666667,"hdg":90.0,"acc":5.0,"fix":1700000037000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000038000,"fix":1700000038000,"lat":41.4003,"lon":2.1700333333333335,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000038000,"lat":41.4003,"lon":2.1700333333333335,"hdg":90.0,"acc":5.0,"fix":1700000038000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000039000,"fix":1700000039000,"lat":41.4003,"lon":2.17005,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000039000,"lat":41.4003,"lon":2.17005,"hdg":90.0,"acc":5.0,"fix":1700000039000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000040000,"fix":1700000040000,"lat":41.4003,"lon":2.1700666666666666,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000040000,"lat":41.4003,"lon":2.1700666666666666,"hdg":90.0,"acc":5.0,"fix":1700000040000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000041000,"fix":1700000041000,"lat":41.4003,"lon":2.1700833333333334,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000041000,"lat":41.4003,"lon":2.1700833333333334,"hdg":90.0,"acc":5.0,"fix":1700000041000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000042000,"fix":1700000042000,"lat":41.4003,"lon":2.1700999999999997,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000042000,"lat":41.4003,"lon":2.1700999999999997,"hdg":90.0,"acc":5.0,"fix":1700000042000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000043000,"fix":1700000043000,"lat":41.4003,"lon":2.1701166666666665,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000043000,"lat":41.4003,"lon":2.1701166666666665,"hdg":90.0,"acc":5.0,"fix":1700000043000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000044000,"fix":1700000044000,"lat":41.4003,"lon":2.1701333333333332,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000044000,"lat":41.4003,"lon":2.1701333333333332,"hdg":90.0,"acc":5.0,"fix":1700000044000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000045000,"fix":1700000045000,"lat":41.4003,"lon":2.17015,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000045000,"lat":41.4003,"lon":2.17015,"hdg":90.0,"acc":5.0,"fix":1700000045000,"hok":true,"busy":false,"ext":false,"idx":2,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000046000,"fix":1700000046000,"lat":41.4003,"lon":2.170166666666667,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000046000,"lat":41.4003,"lon":2.170166666666667,"hdg":90.0,"acc":5.0,"fix":1700000046000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":"Paso de cebra. Comprueba si es seguro cruzar. Mantén el rumbo grabado hasta el final marcado.","rel":true,"arr":false}
+{"t":"say","ms":1700000046000,"text":"Paso de cebra. Comprueba si es seguro cruzar. Mantén el rumbo grabado hasta el final marcado.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000047000,"fix":1700000047000,"lat":41.4003,"lon":2.170183333333333,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000047000,"lat":41.4003,"lon":2.170183333333333,"hdg":90.0,"acc":5.0,"fix":1700000047000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000048000,"fix":1700000048000,"lat":41.4003,"lon":2.1702,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000048000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":5.0,"fix":1700000048000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000049000,"fix":1700000049000,"lat":41.4003,"lon":2.1702,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000049000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":5.0,"fix":1700000049000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000050000,"fix":1700000050000,"lat":41.4003,"lon":2.1702,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000050000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":5.0,"fix":1700000050000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000051000,"fix":1700000051000,"lat":41.4003,"lon":2.1702,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000051000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":5.0,"fix":1700000051000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000052000,"fix":1700000052000,"lat":41.4003,"lon":2.1702,"acc":30.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000052000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":30.0,"fix":1700000052000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":"Guía en pausa. Espera una ubicación y brújula fiables.","rel":false,"arr":false}
+{"t":"say","ms":1700000052000,"text":"Guía en pausa. Espera una ubicación y brújula fiables.","prio":"NAVIGATION"}
+{"t":"event","ms":1700000052000,"name":"unreliable","detail":"gps"}
+{"t":"gps","ms":1700000053000,"fix":1700000053000,"lat":41.4003,"lon":2.1702,"acc":30.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000053000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":30.0,"fix":1700000053000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":false,"arr":false}
+{"t":"gps","ms":1700000054000,"fix":1700000054000,"lat":41.4003,"lon":2.1702,"acc":30.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000054000,"lat":41.4003,"lon":2.1702,"hdg":90.0,"acc":30.0,"fix":1700000054000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":false,"arr":false}
+{"t":"event","ms":1700000054000,"name":"mark","detail":"acompañante"}
+{"t":"gps","ms":1700000055000,"fix":1700000055000,"lat":41.4003,"lon":2.170216,"acc":5.0,"spd":1.3,"brg":100.0,"prov":"fused"}
+{"t":"nav","ms":1700000055000,"lat":41.4003,"lon":2.170216,"hdg":100.0,"acc":5.0,"fix":1700000055000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000056000,"fix":1700000056000,"lat":41.4003,"lon":2.170232,"acc":5.0,"spd":1.3,"brg":100.0,"prov":"fused"}
+{"t":"nav","ms":1700000056000,"lat":41.4003,"lon":2.170232,"hdg":100.0,"acc":5.0,"fix":1700000056000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000057000,"fix":1700000057000,"lat":41.4003,"lon":2.170248,"acc":5.0,"spd":1.3,"brg":100.0,"prov":"fused"}
+{"t":"nav","ms":1700000057000,"lat":41.4003,"lon":2.170248,"hdg":100.0,"acc":5.0,"fix":1700000057000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000058000,"fix":1700000058000,"lat":41.4003,"lon":2.170264,"acc":5.0,"spd":1.3,"brg":100.0,"prov":"fused"}
+{"t":"nav","ms":1700000058000,"lat":41.4003,"lon":2.170264,"hdg":100.0,"acc":5.0,"fix":1700000058000,"hok":true,"busy":false,"ext":false,"idx":3,"msg":"Mantén el rumbo. Final marcado a unos 1 metros.","rel":true,"arr":false}
+{"t":"say","ms":1700000058000,"text":"Mantén el rumbo. Final marcado a unos 1 metros.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000059000,"fix":1700000059000,"lat":41.4003,"lon":2.17028,"acc":5.0,"spd":1.3,"brg":100.0,"prov":"fused"}
+{"t":"nav","ms":1700000059000,"lat":41.4003,"lon":2.17028,"hdg":100.0,"acc":5.0,"fix":1700000059000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":"Fin del paso de cebra grabado.","rel":true,"arr":false}
+{"t":"say","ms":1700000059000,"text":"Fin del paso de cebra grabado.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000060000,"fix":1700000060000,"lat":41.4003,"lon":2.17028,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000060000,"lat":41.4003,"lon":2.17028,"hdg":90.0,"acc":5.0,"fix":1700000060000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000061000,"fix":1700000061000,"lat":41.4003,"lon":2.17028,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000061000,"lat":41.4003,"lon":2.17028,"hdg":90.0,"acc":5.0,"fix":1700000061000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000062000,"fix":1700000062000,"lat":41.4003,"lon":2.17028,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000062000,"lat":41.4003,"lon":2.17028,"hdg":90.0,"acc":5.0,"fix":1700000062000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000063000,"fix":1700000063000,"lat":41.4003,"lon":2.170296923076923,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000063000,"lat":41.4003,"lon":2.170296923076923,"hdg":90.0,"acc":5.0,"fix":1700000063000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000064000,"fix":1700000064000,"lat":41.4003,"lon":2.1703138461538463,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000064000,"lat":41.4003,"lon":2.1703138461538463,"hdg":90.0,"acc":5.0,"fix":1700000064000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000065000,"fix":1700000065000,"lat":41.4003,"lon":2.170330769230769,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000065000,"lat":41.4003,"lon":2.170330769230769,"hdg":90.0,"acc":5.0,"fix":1700000065000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000066000,"fix":1700000066000,"lat":41.4003,"lon":2.1703476923076925,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000066000,"lat":41.4003,"lon":2.1703476923076925,"hdg":90.0,"acc":5.0,"fix":1700000066000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000067000,"fix":1700000067000,"lat":41.4003,"lon":2.1703646153846154,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000067000,"lat":41.4003,"lon":2.1703646153846154,"hdg":90.0,"acc":5.0,"fix":1700000067000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000068000,"fix":1700000068000,"lat":41.4003,"lon":2.1703815384615384,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000068000,"lat":41.4003,"lon":2.1703815384615384,"hdg":90.0,"acc":5.0,"fix":1700000068000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000069000,"fix":1700000069000,"lat":41.4003,"lon":2.1703984615384617,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000069000,"lat":41.4003,"lon":2.1703984615384617,"hdg":90.0,"acc":5.0,"fix":1700000069000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000070000,"fix":1700000070000,"lat":41.4003,"lon":2.1704153846153846,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000070000,"lat":41.4003,"lon":2.1704153846153846,"hdg":90.0,"acc":5.0,"fix":1700000070000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000071000,"fix":1700000071000,"lat":41.4003,"lon":2.1704323076923075,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000071000,"lat":41.4003,"lon":2.1704323076923075,"hdg":90.0,"acc":5.0,"fix":1700000071000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":"Final de la ruta a unos 6 metros.","rel":true,"arr":false}
+{"t":"say","ms":1700000071000,"text":"Final de la ruta a unos 6 metros.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000072000,"fix":1700000072000,"lat":41.4003,"lon":2.170449230769231,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000072000,"lat":41.4003,"lon":2.170449230769231,"hdg":90.0,"acc":5.0,"fix":1700000072000,"hok":true,"busy":false,"ext":false,"idx":4,"msg":null,"rel":true,"arr":false}
+{"t":"gps","ms":1700000073000,"fix":1700000073000,"lat":41.4003,"lon":2.170466153846154,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000073000,"lat":41.4003,"lon":2.170466153846154,"hdg":90.0,"acc":5.0,"fix":1700000073000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":"Has llegado al final de la ruta grabada.","rel":true,"arr":true}
+{"t":"say","ms":1700000073000,"text":"Has llegado al final de la ruta grabada.","prio":"NAVIGATION"}
+{"t":"gps","ms":1700000074000,"fix":1700000074000,"lat":41.4003,"lon":2.170483076923077,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000074000,"lat":41.4003,"lon":2.170483076923077,"hdg":90.0,"acc":5.0,"fix":1700000074000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":null,"rel":true,"arr":true}
+{"t":"gps","ms":1700000075000,"fix":1700000075000,"lat":41.4003,"lon":2.1705,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000075000,"lat":41.4003,"lon":2.1705,"hdg":90.0,"acc":5.0,"fix":1700000075000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":null,"rel":true,"arr":true}
+{"t":"gps","ms":1700000076000,"fix":1700000076000,"lat":41.4003,"lon":2.1705,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000076000,"lat":41.4003,"lon":2.1705,"hdg":90.0,"acc":5.0,"fix":1700000076000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":null,"rel":true,"arr":true}
+{"t":"gps","ms":1700000077000,"fix":1700000077000,"lat":41.4003,"lon":2.1705,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000077000,"lat":41.4003,"lon":2.1705,"hdg":90.0,"acc":5.0,"fix":1700000077000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":null,"rel":true,"arr":true}
+{"t":"gps","ms":1700000078000,"fix":1700000078000,"lat":41.4003,"lon":2.1705,"acc":5.0,"spd":1.3,"brg":90.0,"prov":"fused"}
+{"t":"nav","ms":1700000078000,"lat":41.4003,"lon":2.1705,"hdg":90.0,"acc":5.0,"fix":1700000078000,"hok":true,"busy":false,"ext":false,"idx":5,"msg":null,"rel":true,"arr":true}

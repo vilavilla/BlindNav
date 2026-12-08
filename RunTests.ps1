@@ -103,7 +103,6 @@ function Run-Test {
 # ============================================
 # EJECUTAR TESTS
 # ============================================
-º
 Write-Host "Running tests..." -ForegroundColor White
 Write-Host ""
 

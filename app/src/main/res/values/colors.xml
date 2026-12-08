@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#1565C0</color>
+
+    <!-- Paleta de alto contraste (todas las parejas texto/fondo superan 4,5:1; las principales, 7:1) -->
+    <color name="bn_background">#000000</color>
+    <color name="bn_surface">#1C1C1E</color>
+    <color name="bn_surface_high">#2C2C2E</color>
+    <color name="bn_outline">#A0A0A8</color>
+    <color name="bn_text">#FFFFFF</color>
+    <color name="bn_text_secondary">#D6D6DB</color>
+    <color name="bn_accent">#FFD60A</color>
+    <color name="bn_on_accent">#000000</color>
+    <color name="bn_danger">#C62828</color>
+    <color name="bn_success">#177A33</color>
+    <color name="bn_ok">#5CD67A</color>
+    <color name="bn_warning">#FFB74D</color>
 </resources>

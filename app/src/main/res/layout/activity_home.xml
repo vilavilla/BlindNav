@@ -1,184 +1,204 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    HomeActivity - Pantalla Principal de BlindNav GPS Navigator
-    Diseño: Mapa de pantalla completa con controles flotantes
+    HomeActivity - Pantalla principal accesible.
+    Una lista vertical de acciones grandes, en el orden en que se usan. El mapa es solo
+    una ayuda para el acompañante vidente y TalkBack lo salta.
 -->
-<FrameLayout
+<ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bn_background"
+    android:fillViewport="true"
     tools:context=".ui.home.HomeActivity">
 
-    <!-- ============================================ -->
-    <!-- MAPA OSM: Pantalla Completa con MyLocation -->
-    <!-- ============================================ -->
-    <org.osmdroid.views.MapView
-        android:id="@+id/mapView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <!-- ============================================ -->
-    <!-- BUSCADOR FLOTANTE: Arriba -->
-    <!-- ============================================ -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/searchCard"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:layout_gravity="top"
-        app:cardBackgroundColor="#E6000000"
-        app:cardCornerRadius="28dp"
-        app:cardElevation="8dp">
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="24dp">
 
+        <!-- Cabecera: nombre de la app y estado del GPS -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="12dp"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/searchInputLayout"
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
+            <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:hint="Buscar lugar (ej: Cítara Fraga)"
-                app:hintTextColor="#AAAAAA"
-                app:boxStrokeColor="#4CAF50"
-                app:boxBackgroundColor="#00000000">
+                android:accessibilityHeading="true"
+                android:text="BlindNav"
+                android:textAppearance="@style/TextAppearance.BlindNav.Title"
+                tools:targetApi="p" />
+
+            <TextView
+                android:id="@+id/tvGpsStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_bn_chip"
+                android:minHeight="40dp"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:text="Buscando GPS…"
+                android:textColor="@color/bn_warning"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Acción principal -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnMyRoutes"
+            style="@style/Widget.BlindNav.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:minHeight="88dp"
+            android:text="Mis rutas"
+            android:textSize="24sp"
+            app:icon="@drawable/ic_bn_list" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRecordRoute"
+            style="@style/Widget.BlindNav.Button.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Grabar ruta nueva"
+            app:icon="@drawable/ic_bn_record"
+            app:iconTint="#FF6B6B" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSafetyMode"
+            style="@style/Widget.BlindNav.Button.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Protección con cámara"
+            app:icon="@drawable/ic_bn_camera" />
+
+        <!-- Buscar un destino nuevo -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:accessibilityHeading="true"
+            android:text="Ir a un lugar nuevo"
+            android:textAppearance="@style/TextAppearance.BlindNav.Section"
+            tools:targetApi="p" />
+
+        <LinearLayout
+            android:id="@+id/searchCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/searchInputLayout"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Buscar lugar"
+                android:textColorHint="@color/bn_text_secondary"
+                app:boxCornerRadiusBottomEnd="16dp"
+                app:boxCornerRadiusBottomStart="16dp"
+                app:boxCornerRadiusTopEnd="16dp"
+                app:boxCornerRadiusTopStart="16dp"
+                app:boxStrokeColor="@color/bn_box_stroke"
+                app:boxStrokeWidth="2dp"
+                app:hintTextColor="@color/bn_accent">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etSearch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
-                    android:maxLines="1" />
-
+                    android:maxLines="1"
+                    android:minHeight="64dp"
+                    android:textColor="@color/bn_text"
+                    android:textSize="20sp" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.floatingactionbutton.FloatingActionButton
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/fabVoiceSearch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:contentDescription="Búsqueda por voz"
-                app:backgroundTint="#4CAF50"
-                app:tint="#FFFFFF"
-                app:fabSize="mini"
-                android:src="@android:drawable/ic_btn_speak_now" />
-
+                style="@style/Widget.BlindNav.Button.Icon"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:layout_marginStart="10dp"
+                android:contentDescription="Buscar lugar por voz"
+                app:backgroundTint="@color/bn_accent"
+                app:icon="@drawable/ic_bn_mic"
+                app:iconTint="@color/bn_on_accent"
+                app:strokeWidth="0dp" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
 
-    <!-- ============================================ -->
-    <!-- RESULTADOS DE BÚSQUEDA -->
-    <!-- ============================================ -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvSearchResults"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxHeight="300dp"
-        android:layout_marginTop="88dp"
-        android:layout_marginHorizontal="16dp"
-        android:visibility="gone"
-        android:background="#E6000000"
-        android:padding="8dp"
-        android:elevation="4dp" />
-
-    <!-- ============================================ -->
-    <!-- BOTONES FLOTANTES: Abajo -->
-    <!-- ============================================ -->
-    <LinearLayout
-        android:id="@+id/bottomButtons"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:gravity="center">
-
-        <!-- Botón Iniciar Navegación (oculto inicialmente) -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnStartNavigation"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:text="🧭 INICIAR NAVEGACIÓN"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:visibility="gone"
-            app:backgroundTint="#4CAF50"
-            app:cornerRadius="16dp"
-            app:elevation="8dp" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSafetyMode"
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:layout_marginTop="12dp"
-            android:text="PROTECCIÓN CON CÁMARA"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            app:backgroundTint="#C62828"
-            app:cornerRadius="16dp"
-            app:elevation="8dp" />
-
-        <!-- Botones secundarios -->
-        <LinearLayout
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvSearchResults"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal"
-            android:gravity="center">
+            android:layout_marginTop="8dp"
+            android:nestedScrollingEnabled="false"
+            android:visibility="gone" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnRecordRoute"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="8dp"
-                android:text="🎬 GRABAR RUTA"
-                android:textSize="14sp"
-                app:strokeColor="#FF9800"
-                app:cornerRadius="12dp"
-                app:backgroundTint="#66000000" />
+        <!-- Aparece al elegir un resultado -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStartNavigation"
+            style="@style/Widget.BlindNav.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="88dp"
+            android:text="Iniciar navegación"
+            android:textSize="24sp"
+            android:visibility="gone"
+            app:icon="@drawable/ic_bn_arrow" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnMyRoutes"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_weight="1"
-                android:text="📂 MIS RUTAS"
-                android:textSize="14sp"
-                app:strokeColor="#2196F3"
-                app:cornerRadius="12dp"
-                app:backgroundTint="#66000000" />
+        <!-- Mapa: ayuda visual para el acompañante; TalkBack lo ignora -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="16dp"
+            android:importantForAccessibility="noHideDescendants"
+            app:cardBackgroundColor="@color/bn_surface"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/bn_outline"
+            app:strokeWidth="2dp">
 
-        </LinearLayout>
+            <org.osmdroid.views.MapView
+                android:id="@+id/mapView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnImportRoute"
+            style="@style/Widget.BlindNav.Button.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Importar ruta compartida"
+            app:icon="@drawable/ic_bn_download" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSettings"
+            style="@style/Widget.BlindNav.Button.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Ajustes y datos"
+            app:icon="@drawable/ic_bn_settings" />
 
     </LinearLayout>
-
-    <!-- GPS Status Indicator -->
-    <TextView
-        android:id="@+id/tvGpsStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="24dp"
-        android:layout_marginEnd="24dp"
-        android:background="#CC000000"
-        android:padding="8dp"
-        android:text="📍 GPS"
-        android:textColor="#4CAF50"
-        android:textSize="12sp"
-        android:elevation="4dp" />
-
-</FrameLayout>
+</ScrollView>

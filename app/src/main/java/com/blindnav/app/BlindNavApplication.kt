@@ -19,6 +19,7 @@ class BlindNavApplication : Application() {
         
         // 🚨 CRÍTICO: Instalar handler global de crashes
         GlobalExceptionHandler.install(this)
+        com.blindnav.app.data.logging.BlackBox.init(this)
     }
 
     companion object {

@@ -5,13 +5,11 @@ import com.blindnav.app.domain.source.FrameData
 /**
  * CrossingAnalyzer - Analizador de cruces peatonales
  * 
- * Interfaz preparada para futura detección de pasos de cebra
- * y asistencia háptica para mantener al usuario centrado.
- * 
- * FUNCIONALIDAD FUTURA:
- * - Detectar líneas paralelas (paso de cebra)
- * - Calcular desviación del centro
- * - Emitir feedback háptico izq/der
+ * Alineación en pasos de cebra: detecta las franjas, calcula la desviación
+ * respecto al eje y al centro, y devuelve qué corregir.
+ *
+ * La app nunca dice "cruza": solo ayuda a orientarse. Cruzar lo decide la persona.
+ * Implementación con cámara: CameraCrossingAnalyzer (sobre CrosswalkAligner).
  */
 interface CrossingAnalyzer {
     
@@ -28,6 +26,18 @@ interface CrossingAnalyzer {
         /** Usuario desviándose hacia la derecha */
         data class DeviatingRight(val degrees: Float) : CrossingFeedback()
         
+        /** Usuario desplazado: debe moverse esos metros hacia la izquierda */
+        data class ShiftLeft(val meters: Float) : CrossingFeedback()
+
+        /** Usuario desplazado: debe moverse esos metros hacia la derecha */
+        data class ShiftRight(val meters: Float) : CrossingFeedback()
+
+        /** Se acaban las franjas delante. No indica que el cruce sea seguro. */
+        object EndOfCrossing : CrossingFeedback()
+
+        /** Los datos no son fiables (imagen oscura o borrosa, franjas perdidas): no hay indicación. */
+        data class Unreliable(val reason: String) : CrossingFeedback()
+
         /** No se detecta cruce peatonal */
         object NoCrossingDetected : CrossingFeedback()
     }

@@ -18,7 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.blindnav.app.R
-import com.blindnav.app.data.CameraSource
+import com.blindnav.app.data.source.SafetyFramePipeline
 import com.blindnav.app.data.repository.SafetyRepositoryImpl
 import com.blindnav.app.databinding.ActivityMainBinding
 import com.blindnav.app.domain.SafetyAnalyzer
@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cameraExecutor: ExecutorService
     
     // Componentes del sistema
-    private lateinit var cameraSource: CameraSource
+    private lateinit var cameraSource: SafetyFramePipeline
     // Navigation: usa GuidedNavigationManager (motor unificado)
     private lateinit var audioManager: PriorityAudioManager
     private lateinit var voiceCommander: VoiceCommander
@@ -283,7 +283,7 @@ class MainActivity : AppCompatActivity() {
         
         // Safety System
         val safetyAnalyzer = SafetyAnalyzer()
-        cameraSource = CameraSource(this, safetyAnalyzer)
+        cameraSource = SafetyFramePipeline(this, safetyAnalyzer)
         val safetyRepository = SafetyRepositoryImpl(cameraSource)
         viewModel = MainViewModel(safetyRepository)
         

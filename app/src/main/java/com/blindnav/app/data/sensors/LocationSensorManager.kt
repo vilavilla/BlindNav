@@ -138,9 +138,28 @@ class LocationSensorManager(
     private var lastHeadingTime = 0L
     private var headingAccuracy = SensorManager.SENSOR_STATUS_UNRELIABLE
 
+    private var lastCompassNotifyMs = 0L
+
+    /** Caja negra: cada posición GPS nueva. */
+    var onLocation: ((Location) -> Unit)? = null
+
+    /** Caja negra: rumbo suavizado y precisión del sensor (0..3), unas 5 veces por segundo. */
+    var onCompass: ((heading: Float, accuracy: Int) -> Unit)? = null
+
+    /** Interferencia magnética sostenida, medida por la IMU. */
+    var magneticInterference: () -> Boolean = { false }
+
     fun isHeadingReliable(): Boolean =
         System.currentTimeMillis() - lastHeadingTime in 0..3_000L &&
-            headingAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
+            headingAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM &&
+            !magneticInterference()
+
+    /** Precisión declarada por el sensor de rumbo (SensorManager.SENSOR_STATUS_*). */
+    fun headingSensorAccuracy(): Int = headingAccuracy
+
+    /** Milisegundos desde la última lectura de rumbo, o null si no hay ninguna. */
+    fun headingAgeMs(): Long? =
+        if (lastHeadingTime == 0L) null else System.currentTimeMillis() - lastHeadingTime
     
     // ============================================
     // CONTROL DE CICLO DE VIDA
@@ -192,6 +211,7 @@ class LocationSensorManager(
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let { location ->
                     currentLocation = location
+                    onLocation?.invoke(location)
                     emitOrientation()
                 }
             }
@@ -303,6 +323,10 @@ class LocationSensorManager(
     }
     
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        if (sensor?.type == Sensor.TYPE_ROTATION_VECTOR || sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            headingAccuracy = accuracy
+            onCompass?.invoke(currentBearing, accuracy)
+        }
         // Avisos de calibración si accuracy es bajo
         if (accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) {
             Log.w(TAG, "⚠️ Sensor ${sensor?.name} poco preciso - Requiere calibración")
@@ -323,21 +347,19 @@ class LocationSensorManager(
         // Convertir rotation vector a matriz de rotación
         SensorManager.getRotationMatrixFromVector(rotationMatrix, lastRotationVector)
         
-        // Extraer orientación (azimut, pitch, roll)
-        SensorManager.getOrientation(rotationMatrix, orientationAngles)
-        
-        // orientationAngles[0] = azimut en radianes (-π a π)
-        var azimuthDegrees = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
-        
-        // Normalizar a 0-360
-        if (azimuthDegrees < 0) {
-            azimuthDegrees += 360f
-        }
+        // Rumbo "hacia delante": con el móvil tumbado es su borde superior (igual que
+        // getOrientation); con el móvil vertical en un arnés de pecho ese eje apunta al
+        // cielo y su azimut no significa nada, así que se usa la dirección de la cámara.
+        val azimuthDegrees = com.blindnav.app.domain.sensors.DeviceOrientationMath.headingDegrees(rotationMatrix)
         
         // ✓ Suavizar con filtro AGRESIVO (alpha=0.05)
         smoothedBearing = smoothBearing(smoothedBearing, azimuthDegrees)
         currentBearing = smoothedBearing
         lastHeadingTime = System.currentTimeMillis()
+        if (lastHeadingTime - lastCompassNotifyMs >= 200L) {
+            lastCompassNotifyMs = lastHeadingTime
+            onCompass?.invoke(currentBearing, headingAccuracy)
+        }
         
         emitOrientation()
     }

@@ -14,6 +14,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.room.withTransaction
 import androidx.recyclerview.widget.RecyclerView
 import com.blindnav.app.data.db.BlindNavDatabase
 import com.blindnav.app.data.osm.NominatimGeocoder
@@ -81,8 +82,12 @@ class HomeActivity : AppCompatActivity() {
         setupUI()
         requestLocationPermission()
         
-        // Anunciar pantalla
-        audioManager.speakSystem("BlindNav. Mapa listo. Busca un lugar o comienza a grabar tu ruta.")
+        // Tras un cierre inesperado se dice en voz alta; la traza queda en la caja negra.
+        if (com.blindnav.app.crash.GlobalExceptionHandler.consumePendingCrash(this)) {
+            audioManager.speakNavigation(com.blindnav.app.crash.GlobalExceptionHandler.CRASH_MESSAGE)
+        } else {
+            audioManager.speakSystem("BlindNav. Elige Mis rutas, graba una ruta nueva o busca un lugar.")
+        }
     }
 
     /**
@@ -177,8 +182,8 @@ class HomeActivity : AppCompatActivity() {
                     
                     // Feedback al usuario
                     audioManager.speakSystem("Ubicación GPS encontrada")
-                    binding.tvGpsStatus.text = "📍 GPS ACTIVO"
-                    binding.tvGpsStatus.setTextColor(0xFF4CAF50.toInt()) // Verde
+                    binding.tvGpsStatus.text = "GPS activo"
+                    binding.tvGpsStatus.setTextColor(0xFF5CD67A.toInt()) // Verde
                     
                     Log.d(TAG, "✓ GPS First Fix: ${myLocation.latitude}, ${myLocation.longitude} | Zoom: 18")
                 }
@@ -218,12 +223,12 @@ class HomeActivity : AppCompatActivity() {
                 myLocationOverlay.enableFollowLocation()
                 
                 Toast.makeText(this, "GPS activado. Buscando ubicación...", Toast.LENGTH_SHORT).show()
-                binding.tvGpsStatus.text = "🔍 Buscando GPS..."
-                binding.tvGpsStatus.setTextColor(0xFFFFA500.toInt()) // Naranja
+                binding.tvGpsStatus.text = "Buscando GPS…"
+                binding.tvGpsStatus.setTextColor(0xFFFFB74D.toInt()) // Naranja
             } else {
-                Toast.makeText(this, "⚠️ Se requiere permiso de ubicación para usar BlindNav", Toast.LENGTH_LONG).show()
-                binding.tvGpsStatus.text = "❌ GPS Desactivado"
-                binding.tvGpsStatus.setTextColor(0xFFF44336.toInt()) // Rojo
+                Toast.makeText(this, "Se necesita el permiso de ubicación para usar BlindNav", Toast.LENGTH_LONG).show()
+                binding.tvGpsStatus.text = "GPS desactivado"
+                binding.tvGpsStatus.setTextColor(0xFFFF8A80.toInt()) // Rojo
             }
         }
     }
@@ -251,10 +256,7 @@ class HomeActivity : AppCompatActivity() {
         }
         
         // Búsqueda por voz
-        binding.fabVoiceSearch.setOnClickListener {
-            audioManager.speakSystem("Búsqueda por voz próximamente")
-            Toast.makeText(this, "🎤 Búsqueda por voz próximamente", Toast.LENGTH_SHORT).show()
-        }
+        binding.fabVoiceSearch.setOnClickListener { startVoiceSearch() }
         
         // Botón Limpiar Mapa (largo click en búsqueda por voz)
         binding.fabVoiceSearch.setOnLongClickListener {
@@ -278,9 +280,106 @@ class HomeActivity : AppCompatActivity() {
             })
         }
         
+        binding.btnImportRoute.setOnClickListener {
+            audioManager.tick()
+            importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*"))
+        }
+
+        binding.btnSettings.setOnClickListener {
+            startActivity(Intent(this, com.blindnav.app.ui.settings.SettingsActivity::class.java))
+        }
+
         // Botón Mis Rutas
         binding.btnMyRoutes.setOnClickListener {
             showSavedRoutes()
+        }
+    }
+
+    /** Búsqueda por voz: se dicta el lugar y se busca directamente. */
+    private val voiceSearchLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == RESULT_OK && !spoken.isNullOrBlank()) {
+            binding.etSearch.setText(spoken)
+            searchPOI(spoken)
+        } else {
+            audioManager.speakSystem("No he entendido el lugar. Inténtalo otra vez.")
+        }
+    }
+
+    private fun startVoiceSearch() {
+        audioManager.clearGuidance()
+        try {
+            voiceSearchLauncher.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Di el lugar al que quieres ir")
+                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            })
+        } catch (e: android.content.ActivityNotFoundException) {
+            audioManager.speakSystem("La búsqueda por voz no está disponible en este móvil. Escribe el lugar.")
+        }
+    }
+
+    // ============================================
+    // COMPARTIR E IMPORTAR RUTAS
+    // ============================================
+
+    /** Exporta la ruta (trazado, instrucciones, pasos de cebra) y abre el menú de compartir. */
+    private fun shareRoute(route: com.blindnav.app.data.db.entity.Route) {
+        audioManager.confirm("Preparando la ruta para compartir.")
+        lifecycleScope.launch {
+            try {
+                val points = database.pathPointDao().getPointsByRoute(route.id).first()
+                val events = database.mapEventDao().getEventsByRoute(route.id).first()
+                val text = com.blindnav.app.domain.navigation.RouteExchange.export(route, points, events)
+                val folder = java.io.File(cacheDir, "exports").apply { mkdirs() }
+                val file = java.io.File(folder, com.blindnav.app.domain.navigation.RouteExchange.fileName(route.name))
+                file.writeText(text, Charsets.UTF_8)
+                val uri = androidx.core.content.FileProvider.getUriForFile(this@HomeActivity, "$packageName.fileprovider", file)
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Ruta BlindNav: ${route.name}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, "Compartir ruta"))
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo compartir la ruta", e)
+                audioManager.confirm("No se pudo preparar la ruta para compartir.")
+            }
+        }
+    }
+
+    private val importLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) importRoute(uri) else audioManager.confirm("Importación cancelada.") }
+
+    private fun importRoute(uri: android.net.Uri) {
+        lifecycleScope.launch {
+            try {
+                val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: throw IllegalArgumentException("No se pudo leer el archivo")
+                require(text.length < 5_000_000) { "El archivo es demasiado grande" }
+                val imported = com.blindnav.app.domain.navigation.RouteExchange.import(text)
+                val routeId = database.withTransaction {
+                    val id = database.routeDao().insert(imported.route.copy(id = 0,
+                        name = imported.route.name + " (importada)", createdAt = System.currentTimeMillis()))
+                    database.pathPointDao().insertAll(imported.points.map { it.copy(id = 0, routeId = id) })
+                    if (imported.events.isNotEmpty()) {
+                        database.mapEventDao().insertAll(imported.events.map { it.copy(id = 0, routeId = id) })
+                    }
+                    id
+                }
+                Log.d(TAG, "Ruta importada: $routeId")
+                audioManager.confirm("Ruta importada: ${imported.route.name}. Está en Mis rutas.")
+            } catch (e: IllegalArgumentException) {
+                audioManager.confirm("No se pudo importar: ${e.message}.")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error importando ruta", e)
+                audioManager.confirm("No se pudo importar la ruta.")
+            }
         }
     }
 
@@ -298,6 +397,7 @@ class HomeActivity : AppCompatActivity() {
                     putExtra(RoutePreviewActivity.EXTRA_ROUTE_NAME, route.name)
                 })
             },
+            onShareClick = { route -> shareRoute(route) },
             onDeleteClick = { route ->
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Eliminar ruta")
@@ -432,7 +532,7 @@ class HomeActivity : AppCompatActivity() {
         // Anunciar
         val parts = result.displayName.split(",")
         val placeName = parts.firstOrNull() ?: result.displayName
-        audioManager.speakNavigation("Destino seleccionado: $placeName. Pulsa el botón verde para iniciar navegación.")
+        audioManager.speakNavigation("Destino seleccionado: $placeName. Pulsa Iniciar navegación.")
     }
 
     /**

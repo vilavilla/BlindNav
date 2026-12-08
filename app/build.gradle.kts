@@ -43,6 +43,13 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    testOptions {
+        unitTests.all {
+            // gradlew testDebugUnitTest -DwriteSessionFixture=true regenera la sesión de ejemplo
+            it.systemProperty("writeSessionFixture", System.getProperty("writeSessionFixture") ?: "false")
+        }
+    }
 }
 
 dependencies {
@@ -78,6 +85,12 @@ dependencies {
     // ML KIT - OBJECT DETECTION (OFFLINE)
     // ============================================
     implementation("com.google.mlkit:object-detection:17.0.0")
+
+    // ============================================
+    // LITERT / TENSORFLOW LITE (SEGMENTACIÓN DEL PASO DE CEBRA)
+    // ============================================
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.14.0")
 
     // ============================================
     // ARCORE (SPATIAL ORIENTATION)
